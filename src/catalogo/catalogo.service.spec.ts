@@ -10,7 +10,7 @@ const base: AuthUser = {
   id_cliente: 1,
   email: 's@x.com',
   nome: 'Usuário',
-  perfil: 'SOLICITANTE',
+  perfil: 'CRIADOR',
   cargo: 'Analista',
   status: 'ATIVO',
 };
@@ -38,14 +38,14 @@ describe('CatalogoService', () => {
 
   describe('criarAprovacao', () => {
     it('o solicitante não pede aprovação para o chamado de outra pessoa', async () => {
-      prisma.chamados.findFirst.mockResolvedValue({ id: 1, id_solicitante: 99 });
+      prisma.chamados.findFirst.mockResolvedValue({ id: 1, id_criador: 99 });
       await expect(
         service.criarAprovacao(base, { descricao: 'preciso', id_aprovador: 20, id_chamado: 1 }),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('ninguém aprova a própria solicitação', async () => {
-      prisma.chamados.findFirst.mockResolvedValue({ id: 1, id_solicitante: 20 });
+      prisma.chamados.findFirst.mockResolvedValue({ id: 1, id_criador: 20 });
       prisma.usuarios.findFirst.mockResolvedValue({ id: 20, perfil: 'GESTOR' });
       await expect(
         service.criarAprovacao(gestor, { descricao: 'preciso', id_aprovador: 20, id_chamado: 1 }),
@@ -53,7 +53,7 @@ describe('CatalogoService', () => {
     });
 
     it('só procura aprovadores ativos', async () => {
-      prisma.chamados.findFirst.mockResolvedValue({ id: 1, id_solicitante: 7 });
+      prisma.chamados.findFirst.mockResolvedValue({ id: 1, id_criador: 7 });
       prisma.usuarios.findFirst.mockResolvedValue(null);
       await expect(
         service.criarAprovacao(base, { descricao: 'preciso', id_aprovador: 20, id_chamado: 1 }),

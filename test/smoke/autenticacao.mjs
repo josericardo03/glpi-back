@@ -112,7 +112,7 @@ async function main() {
   };
 
   // ---------- sessão e cookie ----------
-  const u1 = await criar('SessaoUm', 'SOLICITANTE');
+  const u1 = await criar('SessaoUm', 'CRIADOR');
   const c1 = cliente();
   const l1 = await c1.chamar('POST', '/auth/login', { corpo: { email: u1.email, password: SENHA } });
   confere('login devolve o token de acesso', l1.status === 200 && l1.dados.access_token && l1.dados.expires_in > 0, l1.dados?.expires_in);
@@ -161,7 +161,7 @@ async function main() {
   confere('e o refresh não funciona mais', (await anonimo('POST', '/auth/refresh', undefined, { 'X-Requested-With': 'XMLHttpRequest', Cookie: `itsm_refresh=${c2.jar.refresh ?? 'x'}` })).status === 401);
 
   // ---------- troca de senha ----------
-  const u2 = await criar('TrocaSenha', 'SOLICITANTE');
+  const u2 = await criar('TrocaSenha', 'CRIADOR');
   const ca = cliente();
   const cb = cliente();
   const la = await ca.chamar('POST', '/auth/login', { corpo: { email: u2.email, password: SENHA } });
@@ -187,7 +187,7 @@ async function main() {
     const integ = await admin.chamar('POST', '/admin/integracoes', { token: A, corpo: { nome: `SMTP auth ${sufixo}`, tipo: 'SMTP', configuracoes: { host, port: smtp.porta, user: 'robo', password: 'x-segredo-123', from: 'ITSM <itsm@teste.local>' } } });
     confere('configura o SMTP', integ.status === 201, integ);
 
-    const u3 = await criar('Esqueci', 'SOLICITANTE');
+    const u3 = await criar('Esqueci', 'CRIADOR');
     const generico = await anonimo('POST', '/auth/esqueci-senha', { email: u3.email });
     const inexistente = await anonimo('POST', '/auth/esqueci-senha', { email: `ninguem.${sufixo}@teste.local` });
     confere('resposta é igual para e-mail existente e inexistente', generico.status === 200 && inexistente.status === 200 && generico.dados.mensagem === inexistente.dados.mensagem, [generico.dados, inexistente.dados]);

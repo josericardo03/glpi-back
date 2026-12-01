@@ -102,7 +102,7 @@ export class PainelService {
               WHERE p.id_cliente = ${user.id_cliente}
                 AND p.data_resposta >= ${ini}
                 AND p.data_resposta < ${fim}
-                AND (${user.perfil === 'SOLICITANTE' ? user.id : null}::int IS NULL OR chamado_csat.id_solicitante = ${user.perfil === 'SOLICITANTE' ? user.id : null})
+                AND (${user.perfil === 'CRIADOR' ? user.id : null}::int IS NULL OR chamado_csat.id_criador = ${user.perfil === 'CRIADOR' ? user.id : null})
             ) AS csat
           FROM chamados c
           WHERE ${onde}

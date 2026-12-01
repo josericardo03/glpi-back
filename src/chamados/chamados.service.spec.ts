@@ -5,16 +5,16 @@ import { ConflictException, ForbiddenException, NotFoundException } from '@nestj
 import type { AuthUser } from '../auth/auth.types.js';
 import { ChamadosService } from './chamados.service.js';
 
-const solicitante: AuthUser = {
+const criador: AuthUser = {
   id: 7,
   id_cliente: 1,
   email: 's@x.com',
-  nome: 'Solicitante',
-  perfil: 'SOLICITANTE',
+  nome: 'Criador',
+  perfil: 'CRIADOR',
   cargo: 'Analista',
   status: 'ATIVO',
 };
-const tecnico: AuthUser = { ...solicitante, id: 9, perfil: 'TECNICO' };
+const tecnico: AuthUser = { ...criador, id: 9, perfil: 'TECNICO' };
 
 describe('ChamadosService: anexos de notas internas', () => {
   const prisma = {
@@ -26,23 +26,23 @@ describe('ChamadosService: anexos de notas internas', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    prisma.chamados.findFirst.mockResolvedValue({ id: 10, id_cliente: 1, id_solicitante: 7 });
+    prisma.chamados.findFirst.mockResolvedValue({ id: 10, id_cliente: 1, id_criador: 7 });
     // O storage devolve o conteúdo do anexo (banco ou disco, conforme o driver); aqui basta devolver os bytes.
     const storage = { carregar: vi.fn(async (a: { conteudo?: Buffer }) => a.conteudo ?? Buffer.alloc(0)) };
     service = new ChamadosService(prisma as never, {} as never, {} as never, storage as never, EVENTOS_FALSOS as never);
   });
 
-  it('o solicitante não baixa anexo de comentário INTERNO', async () => {
+  it('o criador não baixa anexo de comentário INTERNO', async () => {
     prisma.anexos_chamados.findFirst.mockResolvedValue({ id: 5, id_comentario: 3, conteudo: Buffer.from('x') });
     prisma.comentarios_chamados.findFirst.mockResolvedValue({ tipo_visibilidade: 'INTERNO' });
-    await expect(service.baixar(solicitante, 10, 5)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.baixar(criador, 10, 5)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('o solicitante baixa anexo de comentário PUBLICO', async () => {
+  it('o criador baixa anexo de comentário PUBLICO', async () => {
     const anexo = { id: 5, id_comentario: 3, conteudo: Buffer.from('x') };
     prisma.anexos_chamados.findFirst.mockResolvedValue(anexo);
     prisma.comentarios_chamados.findFirst.mockResolvedValue({ tipo_visibilidade: 'PUBLICO' });
-    await expect(service.baixar(solicitante, 10, 5)).resolves.toEqual(anexo);
+    await expect(service.baixar(criador, 10, 5)).resolves.toEqual(anexo);
   });
 
   it('o técnico baixa anexo de nota interna sem consultar a visibilidade', async () => {
@@ -52,10 +52,10 @@ describe('ChamadosService: anexos de notas internas', () => {
     expect(prisma.comentarios_chamados.findFirst).not.toHaveBeenCalled();
   });
 
-  it('o solicitante não anexa arquivo a uma nota interna', async () => {
+  it('o criador não anexa arquivo a uma nota interna', async () => {
     prisma.comentarios_chamados.findFirst.mockResolvedValue({ id: 3, tipo_visibilidade: 'INTERNO' });
     const arquivo = { buffer: Buffer.from('x'), originalname: 'a.txt', mimetype: 'text/plain', size: 1 };
-    await expect(service.anexar(solicitante, 10, arquivo, 3)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.anexar(criador, 10, arquivo, 3)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 
@@ -63,7 +63,7 @@ describe('ChamadosService: ciclo de vida e concorrência', () => {
   const resolvido = {
     id: 10,
     id_cliente: 1,
-    id_solicitante: 7,
+    id_criador: 7,
     status: 'RESOLVIDO',
     resolucao: 'Reiniciado',
     data_abertura: new Date('2026-01-01T10:00:00Z'),
@@ -91,23 +91,23 @@ describe('ChamadosService: ciclo de vida e concorrência', () => {
     service = new ChamadosService(prisma as never, {} as never, audit as never, {} as never, EVENTOS_FALSOS as never);
   });
 
-  it('o solicitante não muda o status de um chamado que não está resolvido', async () => {
+  it('o criador não muda o status de um chamado que não está resolvido', async () => {
     prisma.chamados.findFirst.mockResolvedValue({ ...resolvido, status: 'NOVO' });
-    await expect(service.mudarStatus(solicitante, 10, { status_novo: 'CONCLUIDO' })).rejects.toBeInstanceOf(
+    await expect(service.mudarStatus(criador, 10, { status_novo: 'CONCLUIDO' })).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });
 
-  it('o solicitante não pausa nem resolve, mesmo no próprio chamado', async () => {
+  it('o criador não pausa nem resolve, mesmo no próprio chamado', async () => {
     await expect(
-      service.mudarStatus(solicitante, 10, { status_novo: 'PENDENTE', motivo_pausa: 'AGUARDANDO_TERCEIRO' }),
+      service.mudarStatus(criador, 10, { status_novo: 'PENDENTE', motivo_pausa: 'AGUARDANDO_TERCEIRO' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('o solicitante reabre um chamado resolvido: limpa a resolução e audita a reabertura', async () => {
+  it('o criador reabre um chamado resolvido: limpa a resolução e audita a reabertura', async () => {
     tx.chamados.updateMany.mockResolvedValue({ count: 1 });
     tx.chamados.findUniqueOrThrow.mockResolvedValue({ ...resolvido, status: 'EM_ATENDIMENTO', data_resolucao: null });
-    const r = await service.mudarStatus(solicitante, 10, { status_novo: 'EM_ATENDIMENTO' });
+    const r = await service.mudarStatus(criador, 10, { status_novo: 'EM_ATENDIMENTO' });
     expect(r.status_novo).toBe('EM_ATENDIMENTO');
     const chamada = tx.chamados.updateMany.mock.calls[0]![0];
     expect(chamada.where.status).toBe('RESOLVIDO');
@@ -115,10 +115,10 @@ describe('ChamadosService: ciclo de vida e concorrência', () => {
     expect(audit.record.mock.calls[0]![1]).toMatchObject({ acao: 'REOPEN_CHAMADO' });
   });
 
-  it('o solicitante confirma a conclusão de um chamado resolvido', async () => {
+  it('o criador confirma a conclusão de um chamado resolvido', async () => {
     tx.chamados.updateMany.mockResolvedValue({ count: 1 });
     tx.chamados.findUniqueOrThrow.mockResolvedValue({ ...resolvido, status: 'CONCLUIDO' });
-    const r = await service.mudarStatus(solicitante, 10, { status_novo: 'CONCLUIDO' });
+    const r = await service.mudarStatus(criador, 10, { status_novo: 'CONCLUIDO' });
     expect(r.status_novo).toBe('CONCLUIDO');
   });
 

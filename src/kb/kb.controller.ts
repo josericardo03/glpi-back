@@ -49,7 +49,7 @@ export class ArtigosController {
   }
 
   @Get('artigos-kb/:id')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   artigoPorId(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.kb.obterArtigo(user, id);
   }
@@ -93,7 +93,7 @@ export class ArtigosController {
   }
 
   @Get('artigos-kb/:id/anexos/:anexoId')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   baixarArquivo(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -137,7 +137,7 @@ export class ArtigosController {
   }
 
   @Get('artigos-kb/:id/imagens/:imagemId')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   async baixarImagem(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -151,7 +151,7 @@ export class ArtigosController {
   }
 
   @Post('artigos-kb/:id/feedback')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   feedback(
     @CurrentUser() user: AuthUser,
@@ -168,7 +168,7 @@ export class ArtigosController {
   }
 
   @Post('artigos-kb/:id/visualizar')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.OK)
   visualizar(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.kb.visualizar(user, id);

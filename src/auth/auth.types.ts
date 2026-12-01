@@ -2,7 +2,7 @@ export type PerfilUsuario =
   | 'ADMIN'
   | 'GESTOR'
   | 'TECNICO'
-  | 'SOLICITANTE';
+  | 'CRIADOR';
 
 export type AuthUser = {
   id: number;

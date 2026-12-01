@@ -9,7 +9,7 @@ import {
   MinLength,
 } from 'class-validator';
 
-const PERFIS = ['ADMIN', 'GESTOR', 'TECNICO', 'SOLICITANTE'] as const;
+const PERFIS = ['ADMIN', 'GESTOR', 'TECNICO', 'CRIADOR'] as const;
 const STATUS_USUARIO = ['ATIVO', 'DESATIVADO', 'PENDENTE_CONFIRMACAO'] as const;
 
 export class CreateUsuarioDto {

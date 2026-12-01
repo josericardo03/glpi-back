@@ -18,15 +18,21 @@ import {
   ComentarioDto,
   CreateChamadoDto,
   PausaDto,
+  RedmineDto,
   StatusChamadoDto,
   WorklogDto,
 } from './dto/chamado.dto.js';
+import { gruposDoUsuario, podeAssumir } from './assumir.js';
+import { lerReferenciaRedmine } from './redmine.js';
+
+/** Pela API o solicitante é obrigatório; na entrada por e-mail ele pode não estar cadastrado. */
+export type AbrirChamado = Omit<CreateChamadoDto, 'id_solicitante'> & { id_solicitante?: number | null };
 
 const TRANSICOES: Record<string, string[]> = {
   NOVO: ['EM_ATENDIMENTO', 'PENDENTE'],
   EM_ATENDIMENTO: ['PENDENTE', 'RESOLVIDO'],
   PENDENTE: ['EM_ATENDIMENTO'],
-  // RESOLVIDO -> EM_ATENDIMENTO é a reabertura (o solicitante recusa a solução, ou a equipe revê).
+  // RESOLVIDO -> EM_ATENDIMENTO é a reabertura (a solução não resolveu, ou a equipe revê).
   RESOLVIDO: ['CONCLUIDO', 'EM_ATENDIMENTO'],
   CONCLUIDO: [],
 };
@@ -43,7 +49,13 @@ export class ChamadosService {
     private readonly eventos: EventosService,
   ) {}
 
-  async abrir(user: AuthUser, dto: CreateChamadoDto) {
+  async abrir(user: AuthUser, dto: AbrirChamado) {
+    if (dto.id_solicitante) {
+      const solicitante = await this.prisma.solicitantes.findFirst({
+        where: { id: dto.id_solicitante, id_cliente: user.id_cliente, status: 'ATIVO' },
+      });
+      if (!solicitante) throw new NotFoundException('Solicitante não encontrado ou inativo');
+    }
     const categoria = await this.prisma.categorias_chamados.findFirst({
       where: { id: dto.id_categoria, id_cliente: user.id_cliente, status: 'ATIVO' },
     });
@@ -65,7 +77,8 @@ export class ChamadosService {
       const chamado = await tx.chamados.create({
         data: {
           id_cliente: user.id_cliente,
-          id_solicitante: user.id,
+          id_criador: user.id,
+          id_solicitante: dto.id_solicitante ?? null,
           id_categoria: dto.id_categoria,
           id_politica_sla: previsao.id_politica_sla,
           titulo: dto.titulo.trim(),
@@ -97,6 +110,7 @@ export class ChamadosService {
           titulo: chamado.titulo,
           status: chamado.status,
           id_categoria: chamado.id_categoria,
+          id_solicitante: chamado.id_solicitante,
           prioridade: chamado.prioridade,
         },
       });
@@ -170,20 +184,59 @@ export class ChamadosService {
       });
       return row;
     });
+    const atualizado = { ...chamado, id_tecnico_atribuido: atribuido.id_tecnico_atribuido };
     if (atribuido.id_tecnico_atribuido !== chamado.id_tecnico_atribuido) {
-      void this.eventos.chamadoAtribuido({ ...chamado, id_tecnico_atribuido: atribuido.id_tecnico_atribuido }, user.id);
+      void this.eventos.chamadoAtribuido(atualizado, user.id, chamado.id_tecnico_atribuido);
+    }
+    if (atribuido.id_grupo_responsavel && atribuido.id_grupo_responsavel !== chamado.id_grupo_responsavel) {
+      void this.eventos.chamadoEncaminhado(atualizado, atribuido.id_grupo_responsavel, user.id);
     }
     return atribuido;
   }
 
+  async assumir(user: AuthUser, id: number) {
+    const chamado = await this.obter(user, id, false);
+    if (chamado.status === 'RESOLVIDO' || chamado.status === 'CONCLUIDO') {
+      throw new BadRequestException('Este chamado já foi resolvido');
+    }
+    if (chamado.id_tecnico_atribuido === user.id) {
+      throw new ConflictException('Este chamado já está com você');
+    }
+    if (!podeAssumir(user, chamado, await gruposDoUsuario(this.prisma, user))) {
+      throw new ForbiddenException('Só integrantes do grupo responsável podem assumir este chamado');
+    }
+    return this.atribuir(user, id, { id_tecnico_atribuido: user.id });
+  }
+
+  async vincularRedmine(user: AuthUser, id: number, dto: RedmineDto) {
+    const chamado = await this.obter(user, id, false);
+    const vinculo = lerReferenciaRedmine(dto.referencia);
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.chamados.update({
+        where: { id_cliente_id: { id_cliente: user.id_cliente, id } },
+        data: vinculo,
+        select: { id: true, redmine_numero: true, redmine_url: true },
+      });
+      await this.audit.record(tx, {
+        id_cliente: user.id_cliente,
+        acao: vinculo.redmine_numero ? 'LINK_REDMINE' : 'UNLINK_REDMINE',
+        tabela_afetada: 'chamados',
+        registro_id: id,
+        valor_anterior: { redmine_numero: chamado.redmine_numero, redmine_url: chamado.redmine_url },
+        valor_novo: vinculo,
+      });
+      return row;
+    });
+  }
+
   async mudarStatus(user: AuthUser, id: number, dto: StatusChamadoDto) {
     const chamado = await this.obter(user, id);
-    if (user.perfil === 'SOLICITANTE') {
-      // O dono do chamado só confirma a conclusão ou reabre um chamado já resolvido.
+    if (user.perfil === 'CRIADOR') {
+      // Quem abriu o chamado só confirma a conclusão ou reabre um chamado já resolvido.
       const permitido =
         chamado.status === 'RESOLVIDO' && (dto.status_novo === 'CONCLUIDO' || dto.status_novo === 'EM_ATENDIMENTO');
       if (!permitido) {
-        throw new ForbiddenException('O solicitante só pode concluir ou reabrir um chamado resolvido');
+        throw new ForbiddenException('O criador só pode concluir ou reabrir um chamado resolvido');
       }
     }
     if (dto.status_novo === 'PENDENTE') {
@@ -294,7 +347,7 @@ export class ChamadosService {
   async comentar(user: AuthUser, id: number, dto: ComentarioDto) {
     const chamado = await this.obter(user, id);
     const visibilidade = dto.tipo_visibilidade ?? 'PUBLICO';
-    if (visibilidade === 'INTERNO' && user.perfil === 'SOLICITANTE') {
+    if (visibilidade === 'INTERNO' && user.perfil === 'CRIADOR') {
       throw new ForbiddenException('Nota interna restrita à equipe técnica');
     }
     const comentario = await this.prisma.$transaction(async (tx) => {
@@ -524,7 +577,7 @@ export class ChamadosService {
         where: { id: idComentario, id_cliente: user.id_cliente, id_chamado: id },
       });
       if (!comentario) throw new NotFoundException('Comentário não encontrado neste chamado');
-      if (user.perfil === 'SOLICITANTE' && comentario.tipo_visibilidade === 'INTERNO') {
+      if (user.perfil === 'CRIADOR' && comentario.tipo_visibilidade === 'INTERNO') {
         throw new ForbiddenException('Nota interna restrita à equipe técnica');
       }
     }
@@ -580,8 +633,8 @@ export class ChamadosService {
       where: { id: anexoId, id_cliente: user.id_cliente, id_chamado: id },
     });
     if (!anexo) throw new NotFoundException('Anexo não encontrado');
-    if (user.perfil === 'SOLICITANTE' && anexo.id_comentario != null) {
-      // Anexo de nota interna não pode ser baixado pelo solicitante (a listagem já o oculta).
+    if (user.perfil === 'CRIADOR' && anexo.id_comentario != null) {
+      // Anexo de nota interna não pode ser baixado pelo criador (a listagem já o oculta).
       const comentario = await this.prisma.comentarios_chamados.findFirst({
         where: { id: anexo.id_comentario, id_cliente: user.id_cliente, id_chamado: id },
         select: { tipo_visibilidade: true },
@@ -621,17 +674,17 @@ export class ChamadosService {
     }
   }
 
-  private async obter(user: AuthUser, id: number, restringeSolicitante = true) {
+  private async obter(user: AuthUser, id: number, restringeCriador = true) {
     const chamado = await this.prisma.chamados.findFirst({
       where: { id, id_cliente: user.id_cliente },
     });
     if (!chamado) throw new NotFoundException('Chamado não encontrado');
     if (
-      restringeSolicitante &&
-      user.perfil === 'SOLICITANTE' &&
-      chamado.id_solicitante !== user.id
+      restringeCriador &&
+      user.perfil === 'CRIADOR' &&
+      chamado.id_criador !== user.id
     ) {
-      throw new ForbiddenException('Chamado de outro solicitante');
+      throw new ForbiddenException('Chamado aberto por outra pessoa');
     }
     return chamado;
   }

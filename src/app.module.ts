@@ -19,6 +19,7 @@ import { IntegracoesModule } from './integracoes/integracoes.module.js';
 import { KbModule } from './kb/kb.module.js';
 import { NotificacoesModule } from './notificacoes/notificacoes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SolicitantesModule } from './solicitantes/solicitantes.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
 
@@ -40,6 +41,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     ChamadosModule,
     CatalogoModule,
     UsuariosModule,
+    SolicitantesModule,
     DepartamentosModule,
     CategoriasModule,
     GruposModule,

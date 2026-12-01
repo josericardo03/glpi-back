@@ -18,7 +18,7 @@ export class CatalogoController {
   constructor(private readonly catalogo: CatalogoService) {}
 
   @Post('pesquisas-csat')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   csat(@CurrentUser() user: AuthUser, @Body() dto: CsatDto) {
     return this.catalogo.csat(user, dto);
@@ -71,7 +71,7 @@ export class CatalogoController {
   }
 
   @Post('aprovacoes')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   aprovacao(@CurrentUser() user: AuthUser, @Body() dto: CreateAprovacaoDto) {
     return this.catalogo.criarAprovacao(user, dto);

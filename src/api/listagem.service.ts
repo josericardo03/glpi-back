@@ -10,6 +10,7 @@ import {
   ordemChamados,
   whereChamados,
 } from './chamado-consulta.js';
+import { gruposDoUsuario, podeAssumir } from '../chamados/assumir.js';
 
 @Injectable()
 export class ListagemService {
@@ -34,14 +35,18 @@ export class ListagemService {
     });
     const posicao = new Map(ids.map((item, indice) => [item.id, indice]));
     encontrados.sort((a, b) => (posicao.get(a.id) ?? 0) - (posicao.get(b.id) ?? 0));
-    return { rows: encontrados.map((row) => comNomes(row)), total: totais[0]?.total ?? 0 };
+    const grupos = await gruposDoUsuario(this.prisma, user);
+    return {
+      rows: encontrados.map((row) => ({ ...comNomes(row), pode_assumir: podeAssumir(user, row, grupos) })),
+      total: totais[0]?.total ?? 0,
+    };
   }
 
   async ultimos(user: AuthUser, quantidade: number) {
     const rows = await this.prisma.chamados.findMany({
       where: {
         id_cliente: user.id_cliente,
-        ...(user.perfil === 'SOLICITANTE' ? { id_solicitante: user.id } : {}),
+        ...(user.perfil === 'CRIADOR' ? { id_criador: user.id } : {}),
       },
       include: includeNomes,
       orderBy: { data_abertura: 'desc' },
@@ -54,7 +59,7 @@ export class ListagemService {
     const busca = consulta.busca?.trim().slice(0, 100);
     const where: Prisma.ativos_cmdbWhereInput = {
       id_cliente: user.id_cliente,
-      ...(user.perfil === 'SOLICITANTE' ? { id_usuario_atribuido: user.id } : {}),
+      ...(user.perfil === 'CRIADOR' ? { id_usuario_atribuido: user.id } : {}),
       ...(consulta.tipo_ativo ? { tipo_ativo: consulta.tipo_ativo.slice(0, 30) } : {}),
       ...(consulta.status ? { status: consulta.status.slice(0, 30) } : {}),
       ...(busca
@@ -90,7 +95,7 @@ export class ListagemService {
     if (consulta.status && !statusValidos.includes(consulta.status)) {
       throw new BadRequestException('status de artigo inválido');
     }
-    const tecnico = user.perfil !== 'SOLICITANTE';
+    const tecnico = user.perfil !== 'CRIADOR';
     const meusArtigos = tecnico && consulta.meus === 'true';
     const statusFiltro = tecnico && consulta.status ? consulta.status : meusArtigos ? undefined : 'PUBLICADO';
     const where = {
@@ -134,7 +139,7 @@ export class ListagemService {
     const where = {
       id_cliente: user.id_cliente,
       ...(filtro === 'TODOS' ? {} : { status: filtro }),
-      ...(user.perfil === 'SOLICITANTE' ? { id_solicitante: user.id } : {}),
+      ...(user.perfil === 'CRIADOR' ? { id_solicitante: user.id } : {}),
     };
     const pagina = fatia(consulta.limite, consulta.pagina, 50, 100);
     const [rows, total] = await Promise.all([

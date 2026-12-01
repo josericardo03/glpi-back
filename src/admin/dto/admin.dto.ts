@@ -22,7 +22,7 @@ export const LOGO_URL_RE = /^$|^(https?:\/\/\S+|\/(?![/\\])\S*)$/;
 export const COR_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 
 const STATUS_CLIENTE = ['ATIVO', 'BLOQUEADO', 'INATIVO'] as const;
-const PERFIS = ['ADMIN', 'GESTOR', 'TECNICO', 'SOLICITANTE'] as const;
+const PERFIS = ['ADMIN', 'GESTOR', 'TECNICO', 'CRIADOR'] as const;
 const STATUS_USUARIO = ['ATIVO', 'DESATIVADO', 'PENDENTE_CONFIRMACAO'] as const;
 const STATUS_SIMPLES = ['ATIVO', 'INATIVO'] as const;
 const PRIORIDADES = ['CRITICA', 'ALTA', 'MEDIA', 'BAIXA'] as const;

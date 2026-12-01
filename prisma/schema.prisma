@@ -120,7 +120,8 @@ model categorias_chamados {
 model chamados {
   id                        Int                         @unique(map: "uq_chamados_id") @default(autoincrement())
   id_cliente                Int
-  id_solicitante            Int
+  id_criador                Int
+  id_solicitante            Int?
   id_tecnico_atribuido      Int?
   id_grupo_responsavel      Int?
   id_categoria              Int
@@ -139,12 +140,15 @@ model chamados {
   resolucao                 String?
   tempo_acumulado_pausa_s   Int                         @default(0)
   sla_vencido               Boolean                     @default(false)
+  redmine_numero            Int?
+  redmine_url               String?                     @db.VarChar(500)
   anexos_chamados           anexos_chamados[]
   categoria                 categorias_chamados         @relation(fields: [id_cliente, id_categoria], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_categoria")
   cliente                   clientes                    @relation(fields: [id_cliente], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_chamado_cliente")
   grupo                     grupos_suporte?             @relation(fields: [id_cliente, id_grupo_responsavel], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_grupo")
   politica_sla              politicas_sla?              @relation(fields: [id_cliente, id_politica_sla], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_sla")
-  solicitante               usuarios                    @relation("solicitante", fields: [id_cliente, id_solicitante], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_solicitante")
+  criador                   usuarios                    @relation("criador", fields: [id_cliente, id_criador], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_criador")
+  solicitante               solicitantes?               @relation(fields: [id_cliente, id_solicitante], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_solicitante")
   tecnico                   usuarios?                   @relation("tecnico", fields: [id_cliente, id_tecnico_atribuido], references: [id_cliente, id], onUpdate: NoAction, map: "fk_chamado_tecnico")
   chamados_ativos           chamados_ativos[]
   chamados_problemas        chamados_problemas[]
@@ -159,6 +163,7 @@ model chamados {
   @@id([id_cliente, id], map: "pk_chamados")
   @@index([id_cliente, id_categoria], map: "idx_chamados_cliente_categoria")
   @@index([id_cliente, id_grupo_responsavel], map: "idx_chamados_cliente_grupo")
+  @@index([id_cliente, id_criador], map: "idx_chamados_cliente_criador")
   @@index([id_cliente, id_solicitante], map: "idx_chamados_cliente_solicitante")
   @@index([id_cliente, status, prioridade], map: "idx_chamados_cliente_status_prioridade")
   @@index([id_cliente, id_tecnico_atribuido], map: "idx_chamados_cliente_tecnico")
@@ -233,6 +238,7 @@ model clientes {
   mapas_software               mapas_software[]
   relacionamentos_ativos       relacionamentos_ativos[]
   requisicoes_aprovacao        requisicoes_aprovacao[]
+  solicitantes                 solicitantes[]
   usuarios                     usuarios[]
   worklogs                     worklogs[]
 }
@@ -289,6 +295,7 @@ model departamentos {
   filhos              departamentos[] @relation("departamento_pai")
   responsavel         usuarios?       @relation("responsavel", fields: [id_cliente, id_responsavel], references: [id_cliente, id], onUpdate: NoAction, map: "fk_depto_responsavel")
   usuarios            usuarios[]      @relation("departamento")
+  solicitantes        solicitantes[]
 
   @@id([id_cliente, id], map: "pk_departamentos")
   @@unique([id_cliente, codigo_sigla], map: "uq_sigla_por_cliente")
@@ -659,6 +666,29 @@ model requisicoes_aprovacao {
   @@index([id_cliente, status, data_solicitacao], map: "idx_aprov_status_data")
 }
 
+/// Pessoas atendidas pelos chamados. Não têm acesso ao sistema.
+model solicitantes {
+  id              Int            @unique(map: "uq_solicitantes_id") @default(autoincrement())
+  id_cliente      Int
+  tipo            String         @db.VarChar(30)
+  nome            String         @db.VarChar(150)
+  cpf             String?        @db.VarChar(11)
+  email           String?        @db.Citext
+  id_departamento Int?
+  status          String         @default("ATIVO") @db.VarChar(20)
+  origem          String         @default("MANUAL") @db.VarChar(20)
+  id_externo      String?        @db.VarChar(255)
+  data_cadastro   DateTime       @default(now()) @db.Timestamptz(6)
+  clientes        clientes       @relation(fields: [id_cliente], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_solicitante_cliente")
+  departamento    departamentos? @relation(fields: [id_cliente, id_departamento], references: [id_cliente, id], onUpdate: NoAction, map: "fk_solicitante_depto")
+  chamados        chamados[]
+
+  @@id([id_cliente, id], map: "pk_solicitantes")
+  @@unique([id_cliente, cpf], map: "uq_solicitantes_cpf", where: raw("(cpf IS NOT NULL)"))
+  @@unique([id_cliente, id_externo], map: "uq_solicitantes_externo", where: raw("(id_externo IS NOT NULL)"))
+  @@index([id_cliente, nome], map: "idx_solicitantes_nome")
+}
+
 model usuarios {
   id                           Int                            @unique(map: "uq_usuarios_id") @default(autoincrement())
   id_cliente                   Int
@@ -682,7 +712,7 @@ model usuarios {
   tokens_recuperacao           tokens_recuperacao[]
   artigos_kb                   artigos_kb[]
   ativos_cmdb                  ativos_cmdb[]
-  chamados_abertos             chamados[]                     @relation("solicitante")
+  chamados_abertos             chamados[]                     @relation("criador")
   chamados_atribuidos          chamados[]                     @relation("tecnico")
   comentarios_chamados         comentarios_chamados[]
   depto_como_responsavel       departamentos[]                @relation("responsavel")

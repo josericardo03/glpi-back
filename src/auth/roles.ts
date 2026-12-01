@@ -4,7 +4,7 @@ import type { PerfilUsuario } from '../auth/auth.types.js';
 export const ROLES_KEY = 'roles';
 
 const RANK: Record<PerfilUsuario, number> = {
-  SOLICITANTE: 1,
+  CRIADOR: 1,
   TECNICO: 2,
   GESTOR: 3,
   ADMIN: 4,

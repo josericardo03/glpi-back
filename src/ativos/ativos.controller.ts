@@ -86,7 +86,7 @@ export class AtivosController {
   }
 
   @Get('ativos/resumo')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   resumo(@CurrentUser() user: AuthUser) {
     return this.ativos.resumo(user);
   }
@@ -156,7 +156,7 @@ export class AtivosController {
 
   // Declarada por último: o segmento dinâmico não pode capturar 'ativos/relacionamentos'.
   @Get('ativos/:id')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   detalhe(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.ativos.detalhe(user, id);
   }

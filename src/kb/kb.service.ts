@@ -116,7 +116,7 @@ export class KbService {
       where: {
         id,
         id_cliente: user.id_cliente,
-        ...(user.perfil === 'SOLICITANTE' ? { status: 'PUBLICADO' } : {}),
+        ...(user.perfil === 'CRIADOR' ? { status: 'PUBLICADO' } : {}),
       },
       include: {
         feedbacks_artigos_kb: { select: { util: true, id_usuario: true } },
@@ -210,7 +210,7 @@ export class KbService {
   }
 
   async baixarImagem(user: AuthUser, idArtigo: number, idImagem: number) {
-    await this.exigirArtigo(user, idArtigo, user.perfil === 'SOLICITANTE');
+    await this.exigirArtigo(user, idArtigo, user.perfil === 'CRIADOR');
     const imagem = await this.prisma.anexos_artigos_kb.findFirst({
       where: { id: idImagem, id_cliente: user.id_cliente, id_artigo: idArtigo },
     });

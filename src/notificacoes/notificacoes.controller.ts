@@ -18,19 +18,19 @@ export class NotificacoesController {
   }
 
   @Patch('notificacoes/ler-todas')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   lerTodas(@CurrentUser() user: AuthUser) {
     return this.notificacoes.lerTodas(user);
   }
 
   @Patch('notificacoes/:id/ler')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   ler(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.notificacoes.ler(user, id);
   }
 
   @Patch('notificacoes/:id')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   marcar(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,

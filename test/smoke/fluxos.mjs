@@ -51,6 +51,16 @@ const arquivo = (nome, conteudo, tipo = 'application/octet-stream') => {
   return f;
 };
 
+/** CPF fictício com dígitos verificadores corretos. */
+function gerarCpf() {
+  const n = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
+  for (const tamanho of [9, 10]) {
+    const soma = n.reduce((t, d, i) => t + d * (tamanho + 1 - i), 0);
+    n.push(((soma * 10) % 11) % 10);
+  }
+  return n.join('');
+}
+
 async function main() {
   console.log(`Fumaça em ${BASE}`);
 
@@ -78,8 +88,8 @@ async function main() {
   };
   const uTec = await novoUsuario('Tecnico', 'TECNICO');
   const uGes = await novoUsuario('Gestor', 'GESTOR');
-  const uSol = await novoUsuario('Solicitante', 'SOLICITANTE');
-  const uSol2 = await novoUsuario('Solicitante2', 'SOLICITANTE');
+  const uSol = await novoUsuario('Solicitante', 'CRIADOR');
+  const uSol2 = await novoUsuario('Solicitante2', 'CRIADOR');
   const tok = async (u) => {
     const r = await login(u.email, SENHA);
     confere(`login ${u.perfil}`, r.status === 200, r);
@@ -139,8 +149,31 @@ async function main() {
   confere('lista membros com carga', membros.status === 200 && membros.dados.some((m) => m.id_usuario === uTec.id && typeof m.carga_trabalho_pct === 'number'), membros);
   confere('técnico não lista membros', (await api(T, 'GET', '/grupos-suporte/membros')).status === 403);
 
+  // ---------- solicitantes (pessoas sem acesso ao sistema) ----------
+  const setor = await api(G, 'POST', '/departamentos', { codigo_sigla: `S${sufixo}`.slice(0, 20), nome: `Setor ${sufixo}` });
+  confere('cria setor', setor.status === 201, setor);
+  const cpf = gerarCpf();
+  const pessoa = await api(S, 'POST', '/solicitantes', { tipo: 'EXTERNO', nome: `Pessoa Externa ${sufixo}`, cpf, email: `externa.${sufixo}@teste.local` });
+  confere('criador cadastra solicitante externo', pessoa.status === 201 && pessoa.dados.cpf === cpf, pessoa);
+  confere('CPF repetido é 409', (await api(S, 'POST', '/solicitantes', { tipo: 'EXTERNO', nome: 'Outra Pessoa', cpf, email: 'o@teste.local' })).status === 409);
+  confere('CPF inválido é 400', (await api(S, 'POST', '/solicitantes', { tipo: 'EXTERNO', nome: 'Outra Pessoa', cpf: '11111111111', email: 'o@teste.local' })).status === 400);
+  const semSetor = { tipo: 'INTERNO_SEM_CADASTRO', nome: `Pessoa Interna ${sufixo}`, cpf: gerarCpf(), email: `interna.${sufixo}@teste.local` };
+  confere('interno sem cadastro exige setor', (await api(S, 'POST', '/solicitantes', semSetor)).status === 400);
+  const interna = await api(S, 'POST', '/solicitantes', { ...semSetor, id_departamento: setor.dados.id });
+  confere('interno sem cadastro com setor', interna.status === 201 && interna.dados.departamento?.id === setor.dados.id, interna);
+  const doAd = await api(S, 'POST', '/solicitantes', { tipo: 'INTERNO', nome: `Pessoa AD ${sufixo}`, cpf: '', email: '' });
+  confere('interno só com o nome', doAd.status === 201 && doAd.dados.cpf === null, doAd);
+  const achados = await api(S, 'GET', `/solicitantes?busca=${cpf.slice(0, 9)}`);
+  confere('busca por CPF', achados.status === 200 && achados.dados.some((p) => p.id === pessoa.dados.id) && achados.headers.get('x-total-count'), achados);
+  confere('criador não inativa solicitante', (await api(S, 'PATCH', `/solicitantes/${doAd.dados.id}`, { status: 'INATIVO' })).status === 403);
+  confere('gestor inativa solicitante', (await api(G, 'PATCH', `/solicitantes/${doAd.dados.id}`, { status: 'INATIVO' })).status === 200);
+  const base = { titulo: 'Teste', descricao: 'Chamado de teste do solicitante.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'ALTA' };
+  confere('chamado sem solicitante é 400', (await api(S, 'POST', '/chamados', base)).status === 400);
+  confere('chamado para solicitante inativo é 404', (await api(S, 'POST', '/chamados', { ...base, id_solicitante: doAd.dados.id })).status === 404);
+
   // ---------- chamado: abertura e detalhe ----------
   const ab = await api(S, 'POST', '/chamados', {
+    id_solicitante: pessoa.dados.id,
     titulo: 'Sem acesso à rede',
     descricao: 'Não consigo acessar a rede da empresa desde hoje cedo.',
     id_categoria: cat.dados.id,
@@ -150,7 +183,9 @@ async function main() {
   confere('solicitante abre chamado', ab.status === 201 && ab.dados.data_previsao_resolucao, ab);
   const idCh = ab.dados.id;
   const det0 = await api(S, 'GET', `/chamados/${idCliente}/${idCh}`);
-  confere('detalhe traz o nome do solicitante', det0.dados?.solicitante?.nome === 'Solicitante', det0.dados?.solicitante);
+  confere('detalhe traz o solicitante', det0.dados?.solicitante?.id === pessoa.dados.id && det0.dados.solicitante.tipo === 'EXTERNO', det0.dados?.solicitante);
+  confere('detalhe traz quem criou', det0.dados?.criador?.nome === 'Solicitante', det0.dados?.criador);
+  confere('detalhe não expõe o CPF', !JSON.stringify(det0.dados).includes(cpf));
   confere('detalhe traz a categoria com nome', det0.dados?.categoria?.nome?.startsWith('Rede'), det0.dados?.categoria);
   confere('outro solicitante não vê o chamado', (await api(S2, 'GET', `/chamados/${idCliente}/${idCh}`)).status === 403);
 
@@ -160,6 +195,27 @@ async function main() {
   const det1 = await api(S, 'GET', `/chamados/${idCliente}/${idCh}`);
   confere('solicitante vê o nome do técnico', det1.dados?.tecnico?.nome === 'Tecnico', det1.dados?.tecnico);
   confere('solicitante vê o nome do grupo', det1.dados?.grupo?.nome?.startsWith('Equipe'), det1.dados?.grupo);
+
+  // ---------- assumir e encaminhar ----------
+  confere('criador não assume chamado', (await api(S, 'POST', `/chamados/${idCh}/assumir`)).status === 403);
+  const assumido = await api(G, 'POST', `/chamados/${idCh}/assumir`);
+  confere('outra pessoa assume chamado já atribuído', assumido.status === 200 && assumido.dados.id_tecnico_atribuido === uGes.id, assumido);
+  confere('assumir o próprio é 409', (await api(G, 'POST', `/chamados/${idCh}/assumir`)).status === 409);
+  const devolvido = await api(T, 'POST', `/chamados/${idCh}/assumir`);
+  confere('técnico do grupo assume de volta e mantém o grupo', devolvido.status === 200 && devolvido.dados.id_tecnico_atribuido === uTec.id && devolvido.dados.id_grupo_responsavel === grupo.dados.id, devolvido);
+
+  // ---------- Redmine ----------
+  confere('criador não vincula Redmine', (await api(S, 'PATCH', `/chamados/${idCh}/redmine`, { referencia: '10' })).status === 403);
+  confere('referência inválida é 400', (await api(T, 'PATCH', `/chamados/${idCh}/redmine`, { referencia: 'javascript:alert(1)' })).status === 400);
+  const vinculo = await api(T, 'PATCH', `/chamados/${idCh}/redmine`, { referencia: 'https://redmine.teste.local/issues/987654' });
+  confere('vincula chamado do Redmine', vinculo.status === 200 && vinculo.dados.redmine_numero === 987654, vinculo);
+  const comRedmine = await api(S, 'GET', `/chamados/${idCliente}/${idCh}`);
+  confere('detalhe traz o link do Redmine', comRedmine.dados.redmine_link === 'https://redmine.teste.local/issues/987654', comRedmine.dados.redmine_link);
+  const porNumero = await api(T, 'GET', '/chamados?busca=987654');
+  confere('busca pelo número do Redmine', porNumero.dados.some((c) => c.id === idCh), porNumero.dados);
+  const porNome = await api(T, 'GET', `/chamados?busca=${encodeURIComponent(`Pessoa Externa ${sufixo}`)}`);
+  confere('busca pelo nome do solicitante', porNome.dados.some((c) => c.id === idCh), porNome.dados);
+  confere('desfaz o vínculo', (await api(T, 'PATCH', `/chamados/${idCh}/redmine`, { referencia: null })).dados?.redmine_numero === null);
 
   // ---------- atendimento ----------
   confere('NOVO -> EM_ATENDIMENTO', (await api(T, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'EM_ATENDIMENTO' })).status === 200);
@@ -339,7 +395,7 @@ async function main() {
   confere('categorias KB com total', (await api(S, 'GET', '/categorias-kb')).dados.some((c) => c.total_artigos === 1));
 
   // ---------- aprovações ----------
-  const ab2 = await api(S, 'POST', '/chamados', { titulo: 'Preciso de licença', descricao: 'Licença do editor de imagens.', id_categoria: cat.dados.id, tipo: 'REQUISICAO', prioridade: 'MEDIA' });
+  const ab2 = await api(S, 'POST', '/chamados', { id_solicitante: pessoa.dados.id, titulo: 'Preciso de licença', descricao: 'Licença do editor de imagens.', id_categoria: cat.dados.id, tipo: 'REQUISICAO', prioridade: 'MEDIA' });
   const ap = await api(S, 'POST', '/aprovacoes', { descricao: 'Aprovação da licença', id_aprovador: uGes.id, id_chamado: ab2.dados.id });
   confere('solicitante pede aprovação', ap.status === 201, ap);
   confere('não pede aprovação de chamado alheio', (await api(S2, 'POST', '/aprovacoes', { descricao: 'Aprovação alheia', id_aprovador: uGes.id, id_chamado: ab2.dados.id })).status === 404);
@@ -410,7 +466,7 @@ async function main() {
     try {
       const hash = await bcrypt.hash(SENHA, 4);
       const c2 = await db.query(`INSERT INTO clientes (razao_social, nome_fantasia, cnpj) VALUES ('Filial', 'Filial ${sufixo}', $1) RETURNING id`, [`99.${sufixo}/0001-00`.slice(0, 18)]);
-      await db.query(`INSERT INTO usuarios (id_cliente, nome, email, senha_hash, cargo, perfil) VALUES ($1, 'Solicitante na Filial', $2, $3, 'Teste', 'SOLICITANTE')`, [c2.rows[0].id, uSol.email, hash]);
+      await db.query(`INSERT INTO usuarios (id_cliente, nome, email, senha_hash, cargo, perfil) VALUES ($1, 'Solicitante na Filial', $2, $3, 'Teste', 'CRIADOR')`, [c2.rows[0].id, uSol.email, hash]);
       const dupla = await login(uSol.email, SENHA);
       confere('e-mail em dois clientes: 409 com a lista', dupla.status === 409 && dupla.dados.clientes?.length === 2, dupla);
       const escolhido = await login(uSol.email, SENHA, c2.rows[0].id);

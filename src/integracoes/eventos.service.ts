@@ -10,7 +10,8 @@ export type ChamadoEvento = {
   titulo: string;
   prioridade: string;
   status?: string;
-  id_solicitante: number;
+  id_criador: number;
+  id_solicitante?: number | null;
   id_tecnico_atribuido: number | null;
 };
 
@@ -84,7 +85,7 @@ export class EventosService {
   }
 
   private dadosChamado(c: ChamadoEvento) {
-    return { id: c.id, titulo: c.titulo, prioridade: c.prioridade, status: c.status, id_solicitante: c.id_solicitante, id_tecnico_atribuido: c.id_tecnico_atribuido };
+    return { id: c.id, titulo: c.titulo, prioridade: c.prioridade, status: c.status, id_criador: c.id_criador, id_solicitante: c.id_solicitante ?? null, id_tecnico_atribuido: c.id_tecnico_atribuido };
   }
 
   chamadoAberto(c: ChamadoEvento, autorId: number) {
@@ -98,19 +99,36 @@ export class EventosService {
     });
   }
 
-  chamadoAtribuido(c: ChamadoEvento, autorId: number) {
+  chamadoAtribuido(c: ChamadoEvento, autorId: number, tecnicoAnterior: number | null = null) {
     return this.seguro('chamado.atribuido', async () => {
       void this.webhook.emitir(c.id_cliente, 'chamado.atribuido', this.dadosChamado(c));
       if (c.id_tecnico_atribuido && c.id_tecnico_atribuido !== autorId) {
         await this.notificar(c.id_cliente, [c.id_tecnico_atribuido], `Chamado #${c.id} atribuído a você`, c.titulo, `/chamados/${c.id}`);
       }
+      // Quem estava com o chamado precisa saber que ele saiu da sua fila.
+      if (tecnicoAnterior && tecnicoAnterior !== autorId) {
+        await this.notificar(c.id_cliente, [tecnicoAnterior], `Chamado #${c.id} não está mais com você`, c.titulo, `/chamados/${c.id}`);
+      }
+    });
+  }
+
+  /** Encaminhamento a um grupo: os integrantes são avisados para que alguém assuma. */
+  chamadoEncaminhado(c: ChamadoEvento, idGrupo: number, autorId: number) {
+    return this.seguro('chamado.encaminhado', async () => {
+      const grupo = await this.prisma.grupos_suporte.findFirst({
+        where: { id: idGrupo, id_cliente: c.id_cliente },
+        select: { nome: true, membros_grupos: { where: { usuarios: { status: 'ATIVO' } }, select: { id_usuario: true } } },
+      });
+      if (!grupo) return;
+      const membros = grupo.membros_grupos.map((m) => m.id_usuario).filter((id) => id !== autorId && id !== c.id_tecnico_atribuido);
+      await this.notificar(c.id_cliente, membros, `Chamado #${c.id} encaminhado ao grupo ${grupo.nome}`, c.titulo, `/chamados/${c.id}`);
     });
   }
 
   comentario(c: ChamadoEvento, autorId: number, autorNome: string, interno: boolean, mensagem: string) {
     return this.seguro('chamado.comentado', async () => {
       void this.webhook.emitir(c.id_cliente, 'chamado.comentado', { ...this.dadosChamado(c), interno, autor: autorNome });
-      const destinatarios = interno ? [c.id_tecnico_atribuido] : [c.id_solicitante, c.id_tecnico_atribuido];
+      const destinatarios = interno ? [c.id_tecnico_atribuido] : [c.id_criador, c.id_tecnico_atribuido];
       await this.notificar(
         c.id_cliente,
         destinatarios.filter((id) => id !== autorId),
@@ -127,21 +145,20 @@ export class EventosService {
       const caminho = `/chamados/${c.id}`;
       const reabertura = anterior === 'RESOLVIDO' && novo === 'EM_ATENDIMENTO';
       if (reabertura) {
-        await this.notificar(c.id_cliente, [c.id_tecnico_atribuido].filter((id) => id !== autorId), `Chamado #${c.id} reaberto`, `O solicitante reabriu o chamado: ${c.titulo}`, caminho);
+        await this.notificar(c.id_cliente, [c.id_tecnico_atribuido].filter((id) => id !== autorId), `Chamado #${c.id} reaberto`, `O chamado foi reaberto: ${c.titulo}`, caminho);
         return;
       }
       if (novo === 'CONCLUIDO') {
-        await this.notificar(c.id_cliente, [c.id_tecnico_atribuido].filter((id) => id !== autorId), `Chamado #${c.id} concluído`, `O solicitante confirmou a solução: ${c.titulo}`, caminho);
+        await this.notificar(c.id_cliente, [c.id_tecnico_atribuido].filter((id) => id !== autorId), `Chamado #${c.id} concluído`, `A solução foi confirmada: ${c.titulo}`, caminho);
         return;
       }
-      const paraSolicitante = c.id_solicitante !== autorId;
-      if (!paraSolicitante) return;
+      if (c.id_criador === autorId) return;
       if (novo === 'RESOLVIDO') {
-        await this.notificar(c.id_cliente, [c.id_solicitante], `Chamado #${c.id} resolvido`, `${c.titulo}. Confirme se o problema foi solucionado ou reabra o chamado.`, caminho);
+        await this.notificar(c.id_cliente, [c.id_criador], `Chamado #${c.id} resolvido`, `${c.titulo}. Confirme com o solicitante se o problema foi solucionado ou reabra o chamado.`, caminho);
       } else if (novo === 'PENDENTE' && motivoPausa === 'AGUARDANDO_SOLICITANTE') {
-        await this.notificar(c.id_cliente, [c.id_solicitante], `Chamado #${c.id} aguarda uma resposta sua`, `${c.titulo}. A equipe precisa de uma informação sua para continuar.`, caminho);
+        await this.notificar(c.id_cliente, [c.id_criador], `Chamado #${c.id} aguarda o solicitante`, `${c.titulo}. A equipe precisa de uma informação do solicitante para continuar.`, caminho);
       } else if (novo === 'EM_ATENDIMENTO') {
-        await this.notificar(c.id_cliente, [c.id_solicitante], `Chamado #${c.id} atualizado: ${ROTULO_STATUS[novo]}`, `${c.titulo}. O status do chamado foi atualizado para ${ROTULO_STATUS[novo]?.toLowerCase()}.`, caminho);
+        await this.notificar(c.id_cliente, [c.id_criador], `Chamado #${c.id} atualizado: ${ROTULO_STATUS[novo]}`, `${c.titulo}. O status do chamado foi atualizado para ${ROTULO_STATUS[novo]?.toLowerCase()}.`, caminho);
       }
     });
   }

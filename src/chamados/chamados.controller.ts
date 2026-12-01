@@ -30,6 +30,7 @@ import {
   AtribuirChamadoDto,
   CreateChamadoDto,
   PausaDto,
+  RedmineDto,
   StatusChamadoDto,
   WorklogDto,
 } from './dto/chamado.dto.js';
@@ -51,7 +52,7 @@ export class ChamadosController {
   constructor(private readonly chamados: ChamadosService) {}
 
   @Post()
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   abrir(@CurrentUser() user: AuthUser, @Body() dto: CreateChamadoDto) {
     return this.chamados.abrir(user, dto);
@@ -67,9 +68,27 @@ export class ChamadosController {
     return this.chamados.atribuir(user, id, dto);
   }
 
-  // SOLICITANTE: o serviço restringe ao dono do chamado e às ações concluir/reabrir (RESOLVIDO).
+  /** Qualquer técnico pode puxar o chamado para si, mesmo que já esteja com outra pessoa. */
+  @Post(':id/assumir')
+  @Roles('TECNICO')
+  @HttpCode(HttpStatus.OK)
+  assumir(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.chamados.assumir(user, id);
+  }
+
+  @Patch(':id/redmine')
+  @Roles('TECNICO')
+  redmine(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RedmineDto,
+  ) {
+    return this.chamados.vincularRedmine(user, id, dto);
+  }
+
+  // CRIADOR: o serviço restringe a quem abriu o chamado e às ações concluir/reabrir (RESOLVIDO).
   @Patch(':id/status')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   status(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -79,7 +98,7 @@ export class ChamadosController {
   }
 
   @Post(':id/comentarios')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   comentarios(
     @CurrentUser() user: AuthUser,
@@ -118,7 +137,7 @@ export class ChamadosController {
   }
 
   @Post(':id/anexos')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
     FileInterceptor('arquivo', { limits: { fileSize: 20 * 1024 * 1024 } }),
@@ -134,7 +153,7 @@ export class ChamadosController {
   }
 
   @Get(':id/anexos/:anexoId')
-  @Roles('SOLICITANTE')
+  @Roles('CRIADOR')
   async baixar(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,

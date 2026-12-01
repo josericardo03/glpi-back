@@ -120,7 +120,7 @@ async function main() {
   };
   const tec = await novo('TecnicoNotif', 'TECNICO');
   const ges = await novo('GestorNotif', 'GESTOR');
-  const sol = await novo('SolicNotif', 'SOLICITANTE');
+  const sol = await novo('SolicNotif', 'CRIADOR');
 
   // política de SLA para todas as prioridades (idempotente)
   const hor = await api(A, 'POST', '/admin/horarios-comerciais', { nome: `H ${sufixo}`, fuso_horario: 'America/Cuiaba' });
@@ -171,7 +171,8 @@ async function main() {
   }
 
   // ---------- notificações automáticas ----------
-  const ab = await api(sol.token, 'POST', '/chamados', { titulo: 'Impressora parada', descricao: 'A impressora do andar não imprime.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'CRITICA' });
+  const pessoa = await api(sol.token, 'POST', '/solicitantes', { tipo: 'INTERNO', nome: `Pessoa ${Date.now()}` });
+  const ab = await api(sol.token, 'POST', '/chamados', { id_solicitante: pessoa.dados.id, titulo: 'Impressora parada', descricao: 'A impressora do andar não imprime.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'CRITICA' });
   const id = ab.dados.id;
   await pausa(800);
   confere('chamado crítico notifica o gestor', await tem(ges, `#${id}`), await notificacoes(ges));
@@ -192,7 +193,7 @@ async function main() {
   confere('nota interna não notifica o solicitante', !(await tem(sol, 'Nota interna')));
   await api(tec.token, 'POST', `/chamados/${id}/pausas`, { motivo_pausa: 'AGUARDANDO_SOLICITANTE' });
   await pausa(300);
-  confere('pausa aguardando o solicitante o avisa', await tem(sol, `Chamado #${id} aguarda uma resposta sua`));
+  confere('pausa aguardando o solicitante o avisa o criador', await tem(sol, `Chamado #${id} aguarda o solicitante`));
   await api(tec.token, 'PATCH', `/chamados/${id}/pausas/retomar`);
   await api(tec.token, 'PATCH', `/chamados/${id}/status`, { status_novo: 'RESOLVIDO', resolucao: 'Driver reinstalado' });
   await pausa(300);
@@ -224,8 +225,8 @@ async function main() {
   }
 
   // ---------- alertas de SLA ----------
-  const ab2 = await api(sol.token, 'POST', '/chamados', { titulo: 'Lentidão no sistema', descricao: 'O ERP está muito lento hoje.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'ALTA' });
-  const ab3 = await api(sol.token, 'POST', '/chamados', { titulo: 'Mouse falhando', descricao: 'O mouse trava de vez em quando.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'MEDIA' });
+  const ab2 = await api(sol.token, 'POST', '/chamados', { id_solicitante: pessoa.dados.id, titulo: 'Lentidão no sistema', descricao: 'O ERP está muito lento hoje.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'ALTA' });
+  const ab3 = await api(sol.token, 'POST', '/chamados', { id_solicitante: pessoa.dados.id, titulo: 'Mouse falhando', descricao: 'O mouse trava de vez em quando.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'MEDIA' });
   for (const c of [ab2.dados.id, ab3.dados.id]) {
     await api(tec.token, 'PATCH', `/chamados/${c}`, { id_tecnico_atribuido: tec.id });
     await api(tec.token, 'PATCH', `/chamados/${c}/status`, { status_novo: 'EM_ATENDIMENTO' });

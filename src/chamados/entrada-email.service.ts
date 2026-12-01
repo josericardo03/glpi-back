@@ -74,7 +74,7 @@ export class EntradaEmailService {
     if (referencia) {
       const id = Number(referencia[1]);
       const existente = await this.prisma.chamados.findFirst({ where: { id, id_cliente: idCliente } });
-      if (existente && (usuario.perfil !== 'SOLICITANTE' || existente.id_solicitante === usuario.id)) {
+      if (existente && (usuario.perfil !== 'CRIADOR' || existente.id_criador === usuario.id)) {
         const comentario = await this.chamados.comentar(usuario, id, { mensagem: texto.slice(0, 5000) });
         return { acao: 'COMENTARIO', id_chamado: id, id_comentario: comentario.id };
       }
@@ -84,7 +84,13 @@ export class EntradaEmailService {
     if (!Number.isInteger(idCategoria)) throw new UnprocessableEntityException('A integração não tem categoria padrão configurada');
     const prioridade = PRIORIDADES.has(String(cfg.prioridade)) ? String(cfg.prioridade) : 'MEDIA';
     const tipo = cfg.tipo === 'REQUISICAO' ? 'REQUISICAO' : 'INCIDENTE';
+    // Se quem escreveu também está cadastrado como solicitante, o chamado já nasce vinculado.
+    const solicitante = await this.prisma.solicitantes.findFirst({
+      where: { id_cliente: idCliente, email: usuario.email, status: 'ATIVO' },
+      select: { id: true },
+    });
     const criado = await this.chamados.abrir(usuario, {
+      id_solicitante: solicitante?.id,
       titulo: assunto.slice(0, 255),
       descricao: texto.slice(0, 10000),
       id_categoria: idCategoria,

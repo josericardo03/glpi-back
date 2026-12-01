@@ -496,7 +496,7 @@ export class AuthService {
       'ADMIN',
       'GESTOR',
       'TECNICO',
-      'SOLICITANTE',
+      'CRIADOR',
     ];
     if (!allowed.includes(perfil as PerfilUsuario)) {
       throw new UnauthorizedException('Credenciais inválidas');

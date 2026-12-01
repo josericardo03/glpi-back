@@ -70,7 +70,7 @@ describe('AuthService', () => {
     email: 'a@b.com',
     nome: 'Ana',
     cargo: 'Analista',
-    perfil: 'SOLICITANTE',
+    perfil: 'CRIADOR',
     status: 'ATIVO',
     senha_hash: await bcrypt.hash(senha, 4),
     token_versao: 0,
@@ -197,7 +197,7 @@ describe('AuthService', () => {
   });
 
   describe('validatePayload', () => {
-    const payload = { sub: 10, id_cliente: 1, perfil: 'SOLICITANTE' as const, email: 'a@b.com', tv: 0, sid: 'sessao-1' };
+    const payload = { sub: 10, id_cliente: 1, perfil: 'CRIADOR' as const, email: 'a@b.com', tv: 0, sid: 'sessao-1' };
 
     it('aceita token com versão e sessão em dia', async () => {
       prisma.usuarios.findUnique.mockResolvedValue(await linha(1, 'x'));
@@ -228,7 +228,7 @@ describe('AuthService', () => {
   });
 
   describe('troca de senha', () => {
-    const user = { id: 10, id_cliente: 1, email: 'a@b.com', nome: 'Ana', perfil: 'SOLICITANTE' as const, cargo: 'x', status: 'ATIVO', sid: 'sessao-1' };
+    const user = { id: 10, id_cliente: 1, email: 'a@b.com', nome: 'Ana', perfil: 'CRIADOR' as const, cargo: 'x', status: 'ATIVO', sid: 'sessao-1' };
 
     it('com a senha atual errada é 403', async () => {
       prisma.usuarios.findUnique.mockResolvedValue(await linha(1, 'senha12345'));

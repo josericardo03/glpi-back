@@ -34,8 +34,8 @@ export class CatalogoService {
       where: { id: dto.id_chamado, id_cliente: user.id_cliente },
     });
     if (!chamado) throw new NotFoundException('Chamado não encontrado');
-    if (chamado.id_solicitante !== user.id) {
-      throw new ForbiddenException('A avaliação é do solicitante do chamado');
+    if (chamado.id_criador !== user.id) {
+      throw new ForbiddenException('A avaliação é de quem abriu o chamado');
     }
     if (!['RESOLVIDO', 'CONCLUIDO'].includes(chamado.status)) {
       throw new UnprocessableEntityException(
@@ -289,13 +289,13 @@ export class CatalogoService {
       const chamado = await this.prisma.chamados.findFirst({
         where: { id: dto.id_chamado, id_cliente: user.id_cliente },
       });
-      // Para o solicitante, o chamado de outra pessoa é tratado como inexistente.
-      if (!chamado || (user.perfil === 'SOLICITANTE' && chamado.id_solicitante !== user.id)) {
+      // Para o criador, o chamado de outra pessoa é tratado como inexistente.
+      if (!chamado || (user.perfil === 'CRIADOR' && chamado.id_criador !== user.id)) {
         throw new NotFoundException('Chamado não encontrado');
       }
     }
     if (temMudanca) {
-      if (user.perfil === 'SOLICITANTE') {
+      if (user.perfil === 'CRIADOR') {
         throw new ForbiddenException('Somente a equipe técnica pode pedir aprovação de mudança');
       }
       const mudanca = await this.prisma.mudancas.findFirst({

@@ -143,7 +143,7 @@ export class SlaService implements OnModuleInit, OnModuleDestroy {
       for (const alerta of alertas) {
         const chamado = await this.prisma.chamados.findFirst({
           where: { id: alerta.id_chamado, id_cliente: alerta.id_cliente },
-          select: { id: true, id_cliente: true, titulo: true, prioridade: true, status: true, id_solicitante: true, id_tecnico_atribuido: true },
+          select: { id: true, id_cliente: true, titulo: true, prioridade: true, status: true, id_criador: true, id_solicitante: true, id_tecnico_atribuido: true },
         });
         if (chamado) await this.eventos.slaAlerta(chamado, alerta.tipo);
       }

@@ -11,6 +11,7 @@ Guia de quem mantém o ITSM no ar: variáveis, logs, métricas, backup/restaura�
 | `JWT_EXPIRES_IN` | Vida do token de acesso (padrão `15m`; a sessão é renovada pelo cookie de refresh). |
 | `INTEGRACOES_SECRET` | Chave que cifra senhas de SMTP, segredos de webhook e tokens. Se mudar, reconfigure as integrações. |
 | `CORS_ORIGIN` | Origem exata do front (com cookies, não deixe aberto). |
+| `REDMINE_URL` | Opcional. Endereço do Redmine: com ele, o vínculo feito só com o número do chamado vira link. |
 | `APP_URL` | URL pública do front: entra nos links dos e-mails (recuperar senha, chamados). |
 | `TRUST_PROXY` | Proxies confiáveis para `req.ip` (o padrão atende o nginx do compose). |
 | `LOG_FORMAT` | `json` (padrão em produção) ou `texto`. `LOG_LEVEL=debug` liga os logs de depuração. |

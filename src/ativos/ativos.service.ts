@@ -26,7 +26,7 @@ export class AtivosService {
   async resumo(user: AuthUser) {
     const where = {
       id_cliente: user.id_cliente,
-      ...(user.perfil === 'SOLICITANTE' ? { id_usuario_atribuido: user.id } : {}),
+      ...(user.perfil === 'CRIADOR' ? { id_usuario_atribuido: user.id } : {}),
     };
     const [porTipo, porStatus] = await Promise.all([
       this.prisma.ativos_cmdb.groupBy({ by: ['tipo_ativo'], where, _count: { _all: true } }),
@@ -263,7 +263,7 @@ export class AtivosService {
   }
 
   async detalhe(user: AuthUser, id: number) {
-    const solicitante = user.perfil === 'SOLICITANTE';
+    const solicitante = user.perfil === 'CRIADOR';
     const ponta = { id: true, nome: true, tipo_ativo: true, codigo_patrimonio: true } as const;
     const ativo = await this.prisma.ativos_cmdb.findFirst({
       where: { id, id_cliente: user.id_cliente, ...(solicitante ? { id_usuario_atribuido: user.id } : {}) },
@@ -277,7 +277,7 @@ export class AtivosService {
         rels_como_origem: { include: { destino: { select: ponta } } },
         rels_como_destino: { include: { origem: { select: ponta } } },
         chamados_ativos: {
-          include: { chamados: { select: { id: true, titulo: true, status: true, id_solicitante: true } } },
+          include: { chamados: { select: { id: true, titulo: true, status: true, id_criador: true } } },
         },
       },
     });
@@ -310,7 +310,7 @@ export class AtivosService {
       ],
       chamados: chamados_ativos
         .map((v) => v.chamados)
-        .filter((c) => !solicitante || c.id_solicitante === user.id)
+        .filter((c) => !solicitante || c.id_criador === user.id)
         .map((c) => ({ id: c.id, titulo: c.titulo, status: c.status })),
     };
   }

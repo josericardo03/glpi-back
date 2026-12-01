@@ -31,6 +31,11 @@ export const VISIBILIDADES = ['PUBLICO', 'INTERNO'] as const;
 export const TIPOS_MUDANCA = ['PADRAO', 'NORMAL', 'EMERGENCIAL'] as const;
 
 export class CreateChamadoDto {
+  /** Pessoa atendida (tabela `solicitantes`). */
+  @Type(() => Number)
+  @IsInt({ message: 'Informe o solicitante do chamado' })
+  id_solicitante: number;
+
   @IsString()
   @MinLength(3)
   @MaxLength(255)
@@ -131,6 +136,14 @@ export class WorklogDto {
 
   @IsDateString()
   data_execucao: string;
+}
+
+export class RedmineDto {
+  /** Número ou link do chamado no Redmine. `null` ou vazio desfaz o vínculo. */
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(500)
+  referencia: string | null;
 }
 
 export class AtivoChamadoDto {

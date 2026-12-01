@@ -9,12 +9,15 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { mascararConfig } from '../admin/segredo.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
+import { gruposDoUsuario, podeAssumir } from '../chamados/assumir.js';
+import { linkRedmine } from '../chamados/redmine.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { comNomes, fatia, includeNomes, type ConsultaLista } from './chamado-consulta.js';
 import { ListagemService } from './listagem.service.js';
@@ -26,6 +29,7 @@ export class ApiController {
     private readonly prisma: PrismaService,
     private readonly listagem: ListagemService,
     private readonly painel: PainelService,
+    private readonly config: ConfigService,
   ) {}
 
   @Get('dashboards/resumo')
@@ -57,7 +61,7 @@ export class ApiController {
     @Query('id_departamento') idDepartamento: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (user.perfil === 'SOLICITANTE') {
+    if (user.perfil === 'CRIADOR') {
       const where = { id_cliente: user.id_cliente, perfil: { in: ['GESTOR', 'ADMIN'] } };
       const [rows, total] = await Promise.all([
         this.prisma.usuarios.findMany({
@@ -161,8 +165,9 @@ export class ApiController {
     const chamado = await this.prisma.chamados.findUnique({
       where: { id_cliente_id: { id_cliente: user.id_cliente, id } },
       include: {
-        // Nomes resolvidos no servidor: o solicitante não tem acesso à lista completa de usuários.
+        // Nomes resolvidos no servidor: o criador não tem acesso à lista completa de usuários.
         ...includeNomes,
+        solicitante: { select: { id: true, nome: true, tipo: true, email: true, departamento: { select: { nome: true } } } },
         comentarios_chamados: { include: { usuarios: { select: { id: true, nome: true, perfil: true } } } },
         chamados_ativos: {
           include: {
@@ -207,10 +212,10 @@ export class ApiController {
     if (!chamado) {
       throw new NotFoundException('Chamado não encontrado');
     }
-    if (user.perfil === 'SOLICITANTE' && chamado.id_solicitante !== user.id) {
-      throw new ForbiddenException('Chamado de outro solicitante');
+    if (user.perfil === 'CRIADOR' && chamado.id_criador !== user.id) {
+      throw new ForbiddenException('Chamado aberto por outra pessoa');
     }
-    const solicitante = user.perfil === 'SOLICITANTE';
+    const solicitante = user.perfil === 'CRIADOR';
     const comentarios = (
       solicitante
         ? chamado.comentarios_chamados.filter((item) => item.tipo_visibilidade === 'PUBLICO')
@@ -219,7 +224,7 @@ export class ApiController {
       ...comentario,
       autor: { id: usuarios.id, nome: usuarios.nome, perfil: usuarios.perfil },
     }));
-    // Apontamentos de horas descrevem o trabalho interno da equipe: o solicitante não os vê.
+    // Apontamentos de horas descrevem o trabalho interno da equipe: o criador não os vê.
     const worklogs = solicitante
       ? []
       : chamado.worklogs.map(({ usuarios, ...worklog }) => ({
@@ -236,7 +241,7 @@ export class ApiController {
         .map((item) => item.id),
     );
     const anexos =
-      user.perfil === 'SOLICITANTE'
+      user.perfil === 'CRIADOR'
         ? chamado.anexos_chamados.filter(
             (anexo) => anexo.id_comentario == null || !internos.has(anexo.id_comentario),
           )
@@ -249,6 +254,8 @@ export class ApiController {
     }));
     return {
       ...comNomes(chamado),
+      pode_assumir: podeAssumir(user, chamado, await gruposDoUsuario(this.prisma, user)),
+      redmine_link: linkRedmine(chamado, this.config.get<string>('REDMINE_URL')),
       id_ativo_afetado: ativos[0]?.id ?? null,
       ativos,
       problemas: chamado.chamados_problemas.map((vinculo) => vinculo.problemas),

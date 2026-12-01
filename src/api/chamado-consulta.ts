@@ -34,7 +34,8 @@ export type ConsultaLista = {
 };
 
 export const includeNomes = {
-  solicitante: { select: { id: true, nome: true } },
+  criador: { select: { id: true, nome: true } },
+  solicitante: { select: { id: true, nome: true, tipo: true } },
   tecnico: { select: { id: true, nome: true } },
   categoria: {
     select: {
@@ -65,8 +66,9 @@ export function comNomes<T extends { categoria: CategoriaComPai }>(row: T) {
 }
 
 export function escopoChamado(user: AuthUser, alias = 'c') {
-  const solicitante = user.perfil === 'SOLICITANTE' ? user.id : null;
-  return Prisma.sql`${Prisma.raw(alias)}.id_cliente = ${user.id_cliente} AND (${solicitante}::int IS NULL OR ${Prisma.raw(alias)}.id_solicitante = ${solicitante})`;
+  // O criador só enxerga os chamados que ele mesmo abriu.
+  const criador = user.perfil === 'CRIADOR' ? user.id : null;
+  return Prisma.sql`${Prisma.raw(alias)}.id_cliente = ${user.id_cliente} AND (${criador}::int IS NULL OR ${Prisma.raw(alias)}.id_criador = ${criador})`;
 }
 
 export function whereChamados(user: AuthUser, consulta: ConsultaLista, fila: 'chamados' | 'triagem') {
@@ -124,6 +126,11 @@ export function whereChamados(user: AuthUser, consulta: ConsultaLista, fila: 'ch
       c.titulo ILIKE ${padrao} ESCAPE '\\'
       OR c.descricao ILIKE ${padrao} ESCAPE '\\'
       OR c.id::text ILIKE ${padrao} ESCAPE '\\'
+      OR c.redmine_numero::text ILIKE ${padrao} ESCAPE '\\'
+      OR EXISTS (
+        SELECT 1 FROM solicitantes s
+        WHERE s.id_cliente = c.id_cliente AND s.id = c.id_solicitante AND s.nome ILIKE ${padrao} ESCAPE '\\'
+      )
     )`);
   }
   return Prisma.join(partes, ' AND ');
