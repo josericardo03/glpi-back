@@ -205,6 +205,10 @@ async function main() {
   const detG = await api(T, 'GET', `/chamados/${idCliente}/${comGrupo.dados?.id}`);
   confere('chamado nasce com grupo e técnico', detG.dados?.id_grupo_responsavel === grupo.dados.id && detG.dados?.id_tecnico_atribuido === uTec.id, detG.dados);
   confere('técnico fora do grupo é recusado na abertura', (await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, id_grupo_responsavel: grupo.dados.id, id_tecnico_atribuido: uGes.id })).status === 400);
+  const comRedmine0 = await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, redmine: '#4321' });
+  const detR0 = await api(S, 'GET', `/chamados/${idCliente}/${comRedmine0.dados?.id}`);
+  confere('criador vincula o Redmine já na abertura', comRedmine0.status === 201 && detR0.dados?.redmine_numero === 4321, detR0.dados?.redmine_numero);
+  confere('Redmine inválido na abertura é 400', (await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, redmine: 'javascript:x' })).status === 400);
   confere('técnico sem grupo é aceito', (await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, id_tecnico_atribuido: uGes.id })).status === 201);
 
   // ---------- assumir e encaminhar ----------

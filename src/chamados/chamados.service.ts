@@ -57,6 +57,7 @@ export class ChamadosService {
       if (!solicitante) throw new NotFoundException('Solicitante não encontrado ou inativo');
     }
     await this.validarDestino(user.id_cliente, dto.id_grupo_responsavel, dto.id_tecnico_atribuido);
+    const redmine = lerReferenciaRedmine(dto.redmine);
     const categoria = await this.prisma.categorias_chamados.findFirst({
       where: { id: dto.id_categoria, id_cliente: user.id_cliente, status: 'ATIVO' },
     });
@@ -82,6 +83,7 @@ export class ChamadosService {
           id_solicitante: dto.id_solicitante ?? null,
           id_grupo_responsavel: dto.id_grupo_responsavel ?? null,
           id_tecnico_atribuido: dto.id_tecnico_atribuido ?? null,
+          ...redmine,
           id_categoria: dto.id_categoria,
           id_politica_sla: previsao.id_politica_sla,
           titulo: dto.titulo.trim(),
@@ -116,6 +118,7 @@ export class ChamadosService {
           id_solicitante: chamado.id_solicitante,
           id_grupo_responsavel: chamado.id_grupo_responsavel,
           id_tecnico_atribuido: chamado.id_tecnico_atribuido,
+          redmine_numero: chamado.redmine_numero,
           prioridade: chamado.prioridade,
         },
       });

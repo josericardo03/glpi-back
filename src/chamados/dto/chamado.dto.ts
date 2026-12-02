@@ -76,6 +76,12 @@ export class CreateChamadoDto {
   @Type(() => Number)
   @IsInt()
   id_tecnico_atribuido?: number;
+
+  /** Número ou link do chamado no Redmine (opcional). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  redmine?: string;
 }
 
 export class AtribuirChamadoDto {
