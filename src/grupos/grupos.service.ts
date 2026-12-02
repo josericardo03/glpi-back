@@ -102,6 +102,34 @@ export class GruposService {
     }
   }
 
+  async destinos(user: AuthUser) {
+    const atendente = { status: 'ATIVO', perfil: { in: ['TECNICO', 'GESTOR', 'ADMIN'] } };
+    const [grupos, tecnicos] = await Promise.all([
+      this.prisma.grupos_suporte.findMany({
+        where: { id_cliente: user.id_cliente, status: 'ATIVO' },
+        select: {
+          id: true,
+          nome: true,
+          membros_grupos: { where: { usuarios: atendente }, select: { usuarios: { select: { id: true, nome: true } } } },
+        },
+        orderBy: { nome: 'asc' },
+      }),
+      this.prisma.usuarios.findMany({
+        where: { id_cliente: user.id_cliente, ...atendente },
+        select: { id: true, nome: true },
+        orderBy: { nome: 'asc' },
+      }),
+    ]);
+    return {
+      grupos: grupos.map((g) => ({
+        id: g.id,
+        nome: g.nome,
+        membros: g.membros_grupos.map((m) => m.usuarios).sort((a, b) => a.nome.localeCompare(b.nome)),
+      })),
+      tecnicos,
+    };
+  }
+
   /**
    * Membros de todos os grupos do tenant. A carga de trabalho (%) é a razão entre os chamados
    * abertos do técnico e o limite  do vínculo, limitada a 100.

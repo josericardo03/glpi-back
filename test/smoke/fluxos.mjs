@@ -161,8 +161,9 @@ async function main() {
   confere('interno sem cadastro exige setor', (await api(S, 'POST', '/solicitantes', semSetor)).status === 400);
   const interna = await api(S, 'POST', '/solicitantes', { ...semSetor, id_departamento: setor.dados.id });
   confere('interno sem cadastro com setor', interna.status === 201 && interna.dados.departamento?.id === setor.dados.id, interna);
-  const doAd = await api(S, 'POST', '/solicitantes', { tipo: 'INTERNO', nome: `Pessoa AD ${sufixo}`, cpf: '', email: '' });
-  confere('interno só com o nome', doAd.status === 201 && doAd.dados.cpf === null, doAd);
+  confere('interno não é cadastrado à mão (vem do AD)', (await api(S, 'POST', '/solicitantes', { tipo: 'INTERNO', nome: `Pessoa AD ${sufixo}` })).status === 400);
+  const doAd = await api(S, 'POST', '/solicitantes', { tipo: 'EXTERNO', nome: `Pessoa Inativa ${sufixo}`, cpf: gerarCpf(), email: `inativa.${sufixo}@teste.local` });
+  confere('cadastra outro externo', doAd.status === 201, doAd);
   const achados = await api(S, 'GET', `/solicitantes?busca=${cpf.slice(0, 9)}`);
   confere('busca por CPF', achados.status === 200 && achados.dados.some((p) => p.id === pessoa.dados.id) && achados.headers.get('x-total-count'), achados);
   confere('criador não inativa solicitante', (await api(S, 'PATCH', `/solicitantes/${doAd.dados.id}`, { status: 'INATIVO' })).status === 403);
@@ -195,6 +196,16 @@ async function main() {
   const det1 = await api(S, 'GET', `/chamados/${idCliente}/${idCh}`);
   confere('solicitante vê o nome do técnico', det1.dados?.tecnico?.nome === 'Tecnico', det1.dados?.tecnico);
   confere('solicitante vê o nome do grupo', det1.dados?.grupo?.nome?.startsWith('Equipe'), det1.dados?.grupo);
+
+  // ---------- abrir já encaminhado ----------
+  const destinos = await api(S, 'GET', '/grupos-suporte/destinos');
+  confere('criador vê grupos e técnicos para encaminhar', destinos.status === 200 && destinos.dados.grupos.some((g) => g.id === grupo.dados.id && g.membros.some((m) => m.id === uTec.id)), destinos);
+  const comGrupo = await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, id_grupo_responsavel: grupo.dados.id, id_tecnico_atribuido: uTec.id });
+  confere('criador abre já com grupo e técnico', comGrupo.status === 201, comGrupo);
+  const detG = await api(T, 'GET', `/chamados/${idCliente}/${comGrupo.dados?.id}`);
+  confere('chamado nasce com grupo e técnico', detG.dados?.id_grupo_responsavel === grupo.dados.id && detG.dados?.id_tecnico_atribuido === uTec.id, detG.dados);
+  confere('técnico fora do grupo é recusado na abertura', (await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, id_grupo_responsavel: grupo.dados.id, id_tecnico_atribuido: uGes.id })).status === 400);
+  confere('técnico sem grupo é aceito', (await api(S, 'POST', '/chamados', { ...base, id_solicitante: pessoa.dados.id, id_tecnico_atribuido: uGes.id })).status === 201);
 
   // ---------- assumir e encaminhar ----------
   confere('criador não assume chamado', (await api(S, 'POST', `/chamados/${idCh}/assumir`)).status === 403);

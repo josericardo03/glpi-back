@@ -15,6 +15,13 @@ export class GruposController {
     return this.grupos.listarMembros(user);
   }
 
+  /** Grupos ativos com seus técnicos, e todos os técnicos: opções de encaminhamento na abertura. */
+  @Get('grupos-suporte/destinos')
+  @Roles('CRIADOR')
+  destinos(@CurrentUser() user: AuthUser) {
+    return this.grupos.destinos(user);
+  }
+
   @Post('grupos-suporte')
   @Roles('GESTOR')
   @HttpCode(HttpStatus.CREATED)

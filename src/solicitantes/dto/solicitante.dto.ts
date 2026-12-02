@@ -3,6 +3,9 @@ import { IsEmail, IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, Valid
 
 export const TIPOS_SOLICITANTE = ['EXTERNO', 'INTERNO', 'INTERNO_SEM_CADASTRO'] as const;
 export type TipoSolicitante = (typeof TIPOS_SOLICITANTE)[number];
+/** O usuário interno vem do AD; à mão só se cadastram os outros dois tipos. */
+export const TIPOS_CADASTRAVEIS = ['EXTERNO', 'INTERNO_SEM_CADASTRO'] as const;
+const SO_DO_AD = { message: 'Usuários internos vêm do AD e não são cadastrados aqui' };
 const STATUS = ['ATIVO', 'INATIVO'] as const;
 
 /** Campo vazio no formulário significa "sem valor". */
@@ -16,8 +19,8 @@ const informado = (_: unknown, value: unknown) => value !== undefined && value !
 
 /** Quais campos são obrigatórios depende do tipo; a regra fica no serviço. */
 export class CreateSolicitanteDto {
-  @IsIn(TIPOS_SOLICITANTE)
-  tipo: TipoSolicitante;
+  @IsIn(TIPOS_CADASTRAVEIS, SO_DO_AD)
+  tipo: (typeof TIPOS_CADASTRAVEIS)[number];
 
   @IsString()
   @MinLength(3, { message: 'Informe o nome completo' })
@@ -44,8 +47,8 @@ export class CreateSolicitanteDto {
 
 export class UpdateSolicitanteDto {
   @IsOptional()
-  @IsIn(TIPOS_SOLICITANTE)
-  tipo?: TipoSolicitante;
+  @IsIn(TIPOS_CADASTRAVEIS, SO_DO_AD)
+  tipo?: (typeof TIPOS_CADASTRAVEIS)[number];
 
   @IsOptional()
   @IsString()

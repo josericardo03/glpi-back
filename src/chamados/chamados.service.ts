@@ -56,6 +56,7 @@ export class ChamadosService {
       });
       if (!solicitante) throw new NotFoundException('Solicitante não encontrado ou inativo');
     }
+    await this.validarDestino(user.id_cliente, dto.id_grupo_responsavel, dto.id_tecnico_atribuido);
     const categoria = await this.prisma.categorias_chamados.findFirst({
       where: { id: dto.id_categoria, id_cliente: user.id_cliente, status: 'ATIVO' },
     });
@@ -79,6 +80,8 @@ export class ChamadosService {
           id_cliente: user.id_cliente,
           id_criador: user.id,
           id_solicitante: dto.id_solicitante ?? null,
+          id_grupo_responsavel: dto.id_grupo_responsavel ?? null,
+          id_tecnico_atribuido: dto.id_tecnico_atribuido ?? null,
           id_categoria: dto.id_categoria,
           id_politica_sla: previsao.id_politica_sla,
           titulo: dto.titulo.trim(),
@@ -111,6 +114,8 @@ export class ChamadosService {
           status: chamado.status,
           id_categoria: chamado.id_categoria,
           id_solicitante: chamado.id_solicitante,
+          id_grupo_responsavel: chamado.id_grupo_responsavel,
+          id_tecnico_atribuido: chamado.id_tecnico_atribuido,
           prioridade: chamado.prioridade,
         },
       });
@@ -118,6 +123,8 @@ export class ChamadosService {
     });
 
     void this.eventos.chamadoAberto(criado, user.id);
+    if (criado.id_tecnico_atribuido) void this.eventos.chamadoAtribuido(criado, user.id);
+    if (criado.id_grupo_responsavel) void this.eventos.chamadoEncaminhado(criado, criado.id_grupo_responsavel, user.id);
 
     return {
       id: criado.id,
@@ -129,6 +136,26 @@ export class ChamadosService {
       data_previsao_resolucao: criado.data_previsao_resolucao,
       sla_vencido: criado.sla_vencido,
     };
+  }
+
+  /** Grupo ativo e técnico ativo; com os dois, o técnico precisa ser integrante do grupo. */
+  private async validarDestino(idCliente: number, idGrupo?: number | null, idTecnico?: number | null) {
+    if (idGrupo) {
+      const grupo = await this.prisma.grupos_suporte.findFirst({ where: { id: idGrupo, id_cliente: idCliente, status: 'ATIVO' } });
+      if (!grupo) throw new NotFoundException('Grupo não encontrado');
+    }
+    if (idTecnico) {
+      const tecnico = await this.prisma.usuarios.findFirst({
+        where: { id: idTecnico, id_cliente: idCliente, status: 'ATIVO', perfil: { in: ['TECNICO', 'GESTOR', 'ADMIN'] } },
+      });
+      if (!tecnico) throw new NotFoundException('Técnico não encontrado');
+      if (idGrupo) {
+        const membro = await this.prisma.membros_grupos.findFirst({
+          where: { id_cliente: idCliente, id_grupo: idGrupo, id_usuario: idTecnico },
+        });
+        if (!membro) throw new BadRequestException('O técnico escolhido não faz parte desse grupo');
+      }
+    }
   }
 
   async atribuir(user: AuthUser, id: number, dto: AtribuirChamadoDto) {

@@ -109,6 +109,14 @@ export class SolicitantesService {
     if (dto.status && dto.status !== atual.status && !possuiPerfil(user.perfil, 'GESTOR')) {
       throw new ForbiddenException('Somente gestores ativam ou inativam solicitantes');
     }
+    // Os dados do interno vêm do AD: aqui só se ativa ou inativa.
+    if (atual.tipo === 'INTERNO') {
+      const { status, ...outros } = dto;
+      if (Object.values(outros).some((v) => v !== undefined)) {
+        throw new BadRequestException('Os dados de usuários internos vêm do AD e não são editados aqui');
+      }
+      if (!status) return this.prisma.solicitantes.findFirstOrThrow({ where: { id, id_cliente: user.id_cliente }, include: comSetor });
+    }
     const idDepartamento = dto.id_departamento === undefined ? atual.id_departamento : dto.id_departamento;
     const dados = await this.validar(
       user.id_cliente,

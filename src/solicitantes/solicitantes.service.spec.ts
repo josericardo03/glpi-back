@@ -82,7 +82,7 @@ describe('SolicitantesService', () => {
 
   it('recusa CPF inválido', async () => {
     await expect(
-      service.criar(criador, { tipo: 'INTERNO', nome: 'Ana', cpf: '123.456.789-00' }),
+      service.criar(criador, { tipo: 'EXTERNO', nome: 'Ana', cpf: '123.456.789-00', email: 'a@x.com' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -93,9 +93,9 @@ describe('SolicitantesService', () => {
     await expect(service.criar(criador, { ...base, id_departamento: 99 })).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('interno (que virá do AD) pode ser cadastrado só com o nome', async () => {
-    await service.criar(criador, { tipo: 'INTERNO', nome: 'Caio' });
-    expect(tx.solicitantes.create).toHaveBeenCalled();
+  it('interno (vindo do AD) não tem os dados editados aqui', async () => {
+    prisma.solicitantes.findFirst.mockResolvedValue(interno);
+    await expect(service.atualizar(criador, 1, { nome: 'Outro nome' })).rejects.toThrow('vêm do AD');
   });
 
   it('só o gestor inativa um solicitante', async () => {
@@ -106,7 +106,7 @@ describe('SolicitantesService', () => {
   });
 
   it('a mudança de tipo revalida os campos obrigatórios', async () => {
-    prisma.solicitantes.findFirst.mockResolvedValue(interno);
-    await expect(service.atualizar(criador, 1, { tipo: 'EXTERNO' })).rejects.toThrow('Informe o CPF');
+    prisma.solicitantes.findFirst.mockResolvedValue({ ...interno, tipo: 'EXTERNO', cpf: '12345678909', email: 'c@x.com' });
+    await expect(service.atualizar(criador, 1, { tipo: 'INTERNO_SEM_CADASTRO' })).rejects.toThrow('Informe o setor');
   });
 });

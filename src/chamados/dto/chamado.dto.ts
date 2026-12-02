@@ -64,6 +64,18 @@ export class CreateChamadoDto {
   @Type(() => Number)
   @IsInt()
   id_ativo_afetado?: number;
+
+  /** Encaminhamento já na abertura (opcional). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  id_grupo_responsavel?: number;
+
+  /** Técnico escolhido na abertura (opcional). Com grupo, precisa ser integrante dele. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  id_tecnico_atribuido?: number;
 }
 
 export class AtribuirChamadoDto {

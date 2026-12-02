@@ -97,6 +97,16 @@ function receptorWebhook(host) {
   return new Promise((resolve) => servidor.listen(0, host, () => resolve({ recebidos, porta: servidor.address().port, fechar: () => servidor.close() })));
 }
 
+/** CPF fictício com dígitos verificadores corretos. */
+function cpfFicticio() {
+  const n = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
+  for (const tamanho of [9, 10]) {
+    const soma = n.reduce((t, d, i) => t + d * (tamanho + 1 - i), 0);
+    n.push(((soma * 10) % 11) % 10);
+  }
+  return n.join('');
+}
+
 async function main() {
   const host = ipLocal();
   if (!host) console.log('  (sem IP de rede local: testes de SMTP e webhook serão pulados)');
@@ -171,7 +181,7 @@ async function main() {
   }
 
   // ---------- notificações automáticas ----------
-  const pessoa = await api(sol.token, 'POST', '/solicitantes', { tipo: 'INTERNO', nome: `Pessoa ${Date.now()}` });
+  const pessoa = await api(sol.token, 'POST', '/solicitantes', { tipo: 'EXTERNO', nome: `Pessoa ${Date.now()}`, cpf: cpfFicticio(), email: `p${Date.now()}@teste.local` });
   const ab = await api(sol.token, 'POST', '/chamados', { id_solicitante: pessoa.dados.id, titulo: 'Impressora parada', descricao: 'A impressora do andar não imprime.', id_categoria: cat.dados.id, tipo: 'INCIDENTE', prioridade: 'CRITICA' });
   const id = ab.dados.id;
   await pausa(800);
