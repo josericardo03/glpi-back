@@ -35,7 +35,7 @@ export type ConsultaLista = {
 
 export const includeNomes = {
   criador: { select: { id: true, nome: true } },
-  solicitante: { select: { id: true, nome: true, tipo: true } },
+  solicitante: { select: { id: true, nome: true, tipo: true, login: true } },
   tecnico: { select: { id: true, nome: true } },
   categoria: {
     select: {

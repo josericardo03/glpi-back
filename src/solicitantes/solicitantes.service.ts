@@ -57,6 +57,7 @@ export class SolicitantesService {
             OR: [
               { nome: { contains: busca, mode: 'insensitive' } },
               { email: { contains: busca, mode: 'insensitive' } },
+              { login: { contains: busca, mode: 'insensitive' } },
               ...(digitos ? [{ cpf: { contains: digitos } }] : []),
             ],
           }
@@ -109,13 +110,17 @@ export class SolicitantesService {
     if (dto.status && dto.status !== atual.status && !possuiPerfil(user.perfil, 'GESTOR')) {
       throw new ForbiddenException('Somente gestores ativam ou inativam solicitantes');
     }
-    // Os dados do interno vêm do AD: aqui só se ativa ou inativa.
+    // Os dados do interno vêm do AD, inclusive a situação. Aqui o gestor só preenche o setor que o AD não informa.
     if (atual.tipo === 'INTERNO') {
-      const { status, ...outros } = dto;
+      const { id_departamento, ...outros } = dto;
       if (Object.values(outros).some((v) => v !== undefined)) {
         throw new BadRequestException('Os dados de usuários internos vêm do AD e não são editados aqui');
       }
-      if (!status) return this.prisma.solicitantes.findFirstOrThrow({ where: { id, id_cliente: user.id_cliente }, include: comSetor });
+      if (id_departamento === undefined) {
+        return this.prisma.solicitantes.findFirstOrThrow({ where: { id, id_cliente: user.id_cliente }, include: comSetor });
+      }
+      if (!possuiPerfil(user.perfil, 'GESTOR')) throw new ForbiddenException('Somente gestores definem o setor de usuários internos');
+      return this.definirSetorInterno(user, atual, id_departamento);
     }
     const idDepartamento = dto.id_departamento === undefined ? atual.id_departamento : dto.id_departamento;
     const dados = await this.validar(
@@ -149,6 +154,29 @@ export class SolicitantesService {
     } catch (error) {
       throw conflito(error, DUPLICADO);
     }
+  }
+
+  private async definirSetorInterno(user: AuthUser, atual: { id: number; id_departamento: number | null }, idDepartamento: number | null) {
+    if (idDepartamento) {
+      const setor = await this.prisma.departamentos.findFirst({ where: { id: idDepartamento, id_cliente: user.id_cliente, status: 'ATIVO' } });
+      if (!setor) throw new NotFoundException('Setor não encontrado');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.solicitantes.update({
+        where: { id_cliente_id: { id_cliente: user.id_cliente, id: atual.id } },
+        data: { id_departamento: idDepartamento },
+        include: comSetor,
+      });
+      await this.audit.record(tx, {
+        id_cliente: user.id_cliente,
+        acao: 'UPDATE_SOLICITANTE',
+        tabela_afetada: 'solicitantes',
+        registro_id: atual.id,
+        valor_anterior: { id_departamento: atual.id_departamento },
+        valor_novo: { id_departamento: idDepartamento },
+      });
+      return row;
+    });
   }
 
   /** Regras do mini cadastro por tipo. Devolve os dados já normalizados. */

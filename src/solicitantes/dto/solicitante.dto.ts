@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 export const TIPOS_SOLICITANTE = ['EXTERNO', 'INTERNO', 'INTERNO_SEM_CADASTRO'] as const;
 export type TipoSolicitante = (typeof TIPOS_SOLICITANTE)[number];
@@ -76,4 +76,10 @@ export class UpdateSolicitanteDto {
   @IsOptional()
   @IsIn(STATUS)
   status?: (typeof STATUS)[number];
+}
+
+export class SincronizarAdDto {
+  @IsOptional()
+  @IsBoolean()
+  forcar?: boolean;
 }

@@ -93,13 +93,21 @@ describe('SolicitantesService', () => {
     await expect(service.criar(criador, { ...base, id_departamento: 99 })).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('interno do AD: situação segue o AD; o gestor só define o setor', async () => {
+    prisma.solicitantes.findFirst.mockResolvedValue(interno);
+    await expect(service.atualizar({ ...criador, perfil: 'GESTOR' }, 1, { status: 'INATIVO' })).rejects.toThrow('vêm do AD');
+    await expect(service.atualizar(criador, 1, { id_departamento: 3 })).rejects.toBeInstanceOf(ForbiddenException);
+    await service.atualizar({ ...criador, perfil: 'GESTOR' }, 1, { id_departamento: 3 });
+    expect(tx.solicitantes.update.mock.calls.at(-1)![0].data).toEqual({ id_departamento: 3 });
+  });
+
   it('interno (vindo do AD) não tem os dados editados aqui', async () => {
     prisma.solicitantes.findFirst.mockResolvedValue(interno);
     await expect(service.atualizar(criador, 1, { nome: 'Outro nome' })).rejects.toThrow('vêm do AD');
   });
 
   it('só o gestor inativa um solicitante', async () => {
-    prisma.solicitantes.findFirst.mockResolvedValue(interno);
+    prisma.solicitantes.findFirst.mockResolvedValue({ ...interno, tipo: 'EXTERNO', cpf: '12345678909', email: 'c@x.com' });
     await expect(service.atualizar(criador, 1, { status: 'INATIVO' })).rejects.toBeInstanceOf(ForbiddenException);
     await service.atualizar({ ...criador, perfil: 'GESTOR' }, 1, { status: 'INATIVO' });
     expect(tx.solicitantes.update).toHaveBeenCalled();

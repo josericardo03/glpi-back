@@ -3,12 +3,31 @@ import type { Response } from 'express';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { CreateSolicitanteDto, UpdateSolicitanteDto } from './dto/solicitante.dto.js';
+import { CreateSolicitanteDto, SincronizarAdDto, UpdateSolicitanteDto } from './dto/solicitante.dto.js';
+import { AdSyncService } from './ad/ad-sync.service.js';
 import { type ConsultaSolicitantes, SolicitantesService } from './solicitantes.service.js';
 
 @Controller('solicitantes')
 export class SolicitantesController {
-  constructor(private readonly solicitantes: SolicitantesService) {}
+  constructor(
+    private readonly solicitantes: SolicitantesService,
+    private readonly ad: AdSyncService,
+  ) {}
+
+  /** Situação da integração com o AD e o resultado da última sincronização. */
+  @Get('ad')
+  @Roles('ADMIN')
+  situacaoAd() {
+    return this.ad.situacao();
+  }
+
+  /** `forcar` passa pela proteção que impede inativar mais de 30% dos internos de uma vez. */
+  @Post('ad/sincronizar')
+  @Roles('ADMIN')
+  @HttpCode(HttpStatus.OK)
+  sincronizarAd(@CurrentUser() user: AuthUser, @Body() dto: SincronizarAdDto) {
+    return this.ad.sincronizar('MANUAL', user.id, dto.forcar === true);
+  }
 
   @Get()
   @Roles('CRIADOR')

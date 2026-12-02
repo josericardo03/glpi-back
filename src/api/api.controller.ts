@@ -167,7 +167,7 @@ export class ApiController {
       include: {
         // Nomes resolvidos no servidor: o criador não tem acesso à lista completa de usuários.
         ...includeNomes,
-        solicitante: { select: { id: true, nome: true, tipo: true, email: true, departamento: { select: { nome: true } } } },
+        solicitante: { select: { id: true, nome: true, tipo: true, login: true, email: true, setor_ad: true, departamento: { select: { nome: true } } } },
         comentarios_chamados: { include: { usuarios: { select: { id: true, nome: true, perfil: true } } } },
         chamados_ativos: {
           include: {
