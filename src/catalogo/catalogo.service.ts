@@ -4,18 +4,16 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { EventosService } from '../integracoes/eventos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ChamadosService } from '../chamados/chamados.service.js';
 import {
   CreateAprovacaoDto,
   CreateMudancaDto,
   CreateProblemaDto,
-  CsatDto,
   DecisaoDto,
   UpdateMudancaDto,
   UpdateProblemaDto,
@@ -27,63 +25,19 @@ export class CatalogoService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly eventos: EventosService,
+    private readonly chamados: ChamadosService,
   ) {}
 
-  async csat(user: AuthUser, dto: CsatDto) {
-    const chamado = await this.prisma.chamados.findFirst({
-      where: { id: dto.id_chamado, id_cliente: user.id_cliente },
-    });
-    if (!chamado) throw new NotFoundException('Chamado não encontrado');
-    if (chamado.id_criador !== user.id) {
-      throw new ForbiddenException('A avaliação é de quem abriu o chamado');
-    }
-    if (!['RESOLVIDO', 'CONCLUIDO'].includes(chamado.status)) {
-      throw new UnprocessableEntityException(
-        'CSAT só é permitido em chamado RESOLVIDO ou CONCLUIDO',
-      );
-    }
-    try {
-      const row = await this.prisma.$transaction(async (tx) => {
-        const created = await tx.pesquisas_csat.create({
-          data: {
-            id_cliente: user.id_cliente,
-            id_chamado: chamado.id,
-            id_solicitante: user.id,
-            nota_satisfacao: dto.nota_satisfacao,
-            comentarios: dto.comentarios?.trim(),
-          },
-        });
-        await this.audit.record(tx, {
-          id_cliente: user.id_cliente,
-          acao: 'SUBMIT_CSAT',
-          tabela_afetada: 'pesquisas_csat',
-          registro_id: created.id,
-          valor_anterior: null,
-          valor_novo: {
-            id_chamado: chamado.id,
-            nota_satisfacao: dto.nota_satisfacao,
-            comentarios: dto.comentarios ?? null,
-          },
-        });
-        return created;
-      });
-      return row;
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new ConflictException('Este chamado já foi avaliado');
-      }
-      throw error;
-    }
-  }
-
   async problema(user: AuthUser, dto: CreateProblemaDto) {
+    let statusChamado: string | null = null;
     if (dto.id_chamado) {
       const chamado = await this.prisma.chamados.findFirst({
         where: { id: dto.id_chamado, id_cliente: user.id_cliente },
       });
       if (!chamado) throw new NotFoundException('Chamado não encontrado');
+      statusChamado = chamado.status;
     }
-    return this.prisma.$transaction(async (tx) => {
+    const problema = await this.prisma.$transaction(async (tx) => {
       const created = await tx.problemas.create({
         data: {
           id_cliente: user.id_cliente,
@@ -114,6 +68,17 @@ export class CatalogoService {
       });
       return created;
     });
+    // Um problema registrado num chamado resolvido quer dizer que ele não está resolvido: reabre.
+    let chamado_reaberto = false;
+    if (dto.id_chamado && statusChamado === 'RESOLVIDO') {
+      try {
+        await this.chamados.mudarStatus(user, dto.id_chamado, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: `Problema #${problema.id} registrado: ${problema.titulo}` });
+        chamado_reaberto = true;
+      } catch {
+        // O problema já foi criado; se outra pessoa mexeu no chamado ao mesmo tempo, ele segue como está.
+      }
+    }
+    return { ...problema, chamado_reaberto };
   }
 
   async mudanca(user: AuthUser, dto: CreateMudancaDto) {

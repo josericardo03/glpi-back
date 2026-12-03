@@ -11,5 +11,6 @@ import { ChamadosService } from './chamados.service.js';
   imports: [AuditModule],
   controllers: [ChamadosController, EntradaEmailController],
   providers: [ChamadosService, EntradaEmailService, SlaService, StorageService],
+  exports: [ChamadosService],
 })
 export class ChamadosModule {}

@@ -124,6 +124,13 @@ export class StatusChamadoDto {
   @IsOptional()
   @IsIn(MOTIVOS_PAUSA)
   motivo_pausa?: (typeof MOTIVOS_PAUSA)[number];
+
+  /** Obrigatório ao reabrir um chamado resolvido: o que continua com problema. Vira comentário público. */
+  @IsOptional()
+  @IsString()
+  @MinLength(5, { message: 'Descreva o problema que continua (mínimo de 5 caracteres)' })
+  @MaxLength(2000)
+  motivo_reabertura?: string;
 }
 
 export class ComentarioDto {

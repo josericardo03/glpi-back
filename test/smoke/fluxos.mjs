@@ -284,19 +284,26 @@ async function main() {
   // ---------- resolver, reabrir, concluir ----------
   confere('resolver sem resolução é 400', (await api(T, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'RESOLVIDO' })).status === 400);
   confere('EM_ATENDIMENTO -> RESOLVIDO', (await api(T, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'RESOLVIDO', resolucao: 'Cabo reconectado' })).status === 200);
-  const reab = await api(S, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'EM_ATENDIMENTO' });
+  confere('reabrir sem motivo é 400', (await api(S, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'EM_ATENDIMENTO' })).status === 400);
+  const reab = await api(S, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: 'A rede caiu de novo' });
   confere('solicitante reabre chamado resolvido', reab.status === 200, reab);
   const detR = await api(S, 'GET', `/chamados/${idCliente}/${idCh}`);
   confere('reabertura limpa a resolução', detR.dados.resolucao === null && detR.dados.data_resolucao === null, detR.dados.resolucao);
-  confere('segundo solicitante não reabre', (await api(S2, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'EM_ATENDIMENTO' })).status === 403);
+  confere('segundo solicitante não reabre', (await api(S2, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: 'Não é meu chamado' })).status === 403);
+  confere('motivo da reabertura vira comentário', detR.dados.comentarios_chamados.some((c) => c.mensagem === 'Chamado reaberto: A rede caiu de novo'), detR.dados.comentarios_chamados.slice(0, 2));
   confere('resolve de novo', (await api(T, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'RESOLVIDO', resolucao: 'Trocado o switch' })).status === 200);
+  const comReab = await api(S, 'POST', `/chamados/${idCh}/comentarios`, { mensagem: 'Ainda está lento' });
+  confere('comentário público no resolvido reabre', comReab.status === 201 && comReab.dados.reaberto === true && (await api(S, 'GET', `/chamados/${idCliente}/${idCh}`)).dados.status === 'EM_ATENDIMENTO', comReab.dados);
+  confere('resolve pela terceira vez', (await api(T, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'RESOLVIDO', resolucao: 'Trocado o cabo' })).status === 200);
+  const nota = await api(T, 'POST', `/chamados/${idCh}/comentarios`, { mensagem: 'Nota interna depois de resolver', tipo_visibilidade: 'INTERNO' });
+  confere('nota interna no resolvido não reabre', nota.dados.reaberto === false && (await api(S, 'GET', `/chamados/${idCliente}/${idCh}`)).dados.status === 'RESOLVIDO', nota.dados);
+  const probReab = await api(G, 'POST', '/problemas', { titulo: 'Rede instável no bloco B', descricao: 'Quedas repetidas no mesmo ponto', prioridade: 'ALTA', id_chamado: idCh });
+  confere('problema registrado no resolvido reabre', probReab.status === 201 && probReab.dados.chamado_reaberto === true && (await api(S, 'GET', `/chamados/${idCliente}/${idCh}`)).dados.status === 'EM_ATENDIMENTO', probReab.dados);
+  confere('resolve pela quarta vez', (await api(T, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'RESOLVIDO', resolucao: 'Switch do bloco B trocado' })).status === 200);
   const concl = await api(S, 'PATCH', `/chamados/${idCh}/status`, { status_novo: 'CONCLUIDO' });
   confere('solicitante conclui', concl.status === 200, concl);
-  const csat = await api(S, 'POST', '/pesquisas-csat', { id_chamado: idCh, nota_satisfacao: 5, comentarios: 'Ótimo' });
-  confere('CSAT registrado', csat.status === 201, csat);
-  confere('CSAT duplicado é 409', (await api(S, 'POST', '/pesquisas-csat', { id_chamado: idCh, nota_satisfacao: 4 })).status === 409);
+  confere('avaliação foi retirada', (await api(S, 'POST', '/pesquisas-csat', { id_chamado: idCh, nota_satisfacao: 5 })).status === 404);
   const detF = await api(S, 'GET', `/chamados/${idCliente}/${idCh}`);
-  confere('detalhe indica CSAT avaliado', detF.dados.csat?.avaliado === true, detF.dados.csat);
   confere('histórico traz reabertura e usuário', detF.dados.historico_status_chamados.some((h) => h.status_anterior === 'RESOLVIDO' && h.status_novo === 'EM_ATENDIMENTO' && h.usuario?.nome), detF.dados.historico_status_chamados.slice(0, 2));
 
   // ---------- listagens e painéis (SQL cru) ----------

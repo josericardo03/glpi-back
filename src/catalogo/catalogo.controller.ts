@@ -7,7 +7,6 @@ import {
   CreateAprovacaoDto,
   CreateMudancaDto,
   CreateProblemaDto,
-  CsatDto,
   DecisaoDto,
   UpdateMudancaDto,
   UpdateProblemaDto,
@@ -16,13 +15,6 @@ import {
 @Controller()
 export class CatalogoController {
   constructor(private readonly catalogo: CatalogoService) {}
-
-  @Post('pesquisas-csat')
-  @Roles('CRIADOR')
-  @HttpCode(HttpStatus.CREATED)
-  csat(@CurrentUser() user: AuthUser, @Body() dto: CsatDto) {
-    return this.catalogo.csat(user, dto);
-  }
 
   @Post('problemas')
   @Roles('GESTOR')

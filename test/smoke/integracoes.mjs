@@ -208,7 +208,7 @@ async function main() {
   await api(tec.token, 'PATCH', `/chamados/${id}/status`, { status_novo: 'RESOLVIDO', resolucao: 'Driver reinstalado' });
   await pausa(300);
   confere('resolução notifica o solicitante', await tem(sol, `Chamado #${id} resolvido`));
-  await api(sol.token, 'PATCH', `/chamados/${id}/status`, { status_novo: 'EM_ATENDIMENTO' });
+  await api(sol.token, 'PATCH', `/chamados/${id}/status`, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: 'A impressora parou de novo' });
   await pausa(300);
   confere('reabertura notifica o técnico', await tem(tec, `Chamado #${id} reaberto`));
   const ap = await api(sol.token, 'POST', '/aprovacoes', { descricao: 'Preciso de um toner novo', id_aprovador: ges.id, id_chamado: id });

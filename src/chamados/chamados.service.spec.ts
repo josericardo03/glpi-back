@@ -1,7 +1,7 @@
 /** Qualquer método de evento vira um espião que não faz nada. */
 const EVENTOS_FALSOS = new Proxy({}, { get: () => vi.fn() });
 
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ChamadosService } from './chamados.service.js';
 
@@ -75,6 +75,7 @@ describe('ChamadosService: ciclo de vida e concorrência', () => {
   const tx = {
     chamados: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
     historico_status_chamados: { create: vi.fn() },
+    comentarios_chamados: { create: vi.fn(async ({ data }: { data: object }) => ({ id: 99, ...data })) },
   };
   const prisma = {
     chamados: { findFirst: vi.fn() },
@@ -104,10 +105,42 @@ describe('ChamadosService: ciclo de vida e concorrência', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('reabrir exige descrever o problema que continua', async () => {
+    await expect(service.mudarStatus(criador, 10, { status_novo: 'EM_ATENDIMENTO' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.mudarStatus(tecnico, 10, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: '  ' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.chamados.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('o motivo da reabertura vira comentário público', async () => {
+    tx.chamados.updateMany.mockResolvedValue({ count: 1 });
+    tx.chamados.findUniqueOrThrow.mockResolvedValue({ ...resolvido, status: 'EM_ATENDIMENTO' });
+    await service.mudarStatus(criador, 10, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: 'A impressora parou de novo' });
+    expect(tx.comentarios_chamados.create.mock.calls[0]![0].data).toMatchObject({
+      mensagem: 'Chamado reaberto: A impressora parou de novo',
+      tipo_visibilidade: 'PUBLICO',
+      id_autor: criador.id,
+    });
+  });
+
+  it('comentário público num chamado resolvido reabre; nota interna não', async () => {
+    tx.chamados.updateMany.mockResolvedValue({ count: 1 });
+    tx.chamados.findUniqueOrThrow.mockResolvedValue({ ...resolvido, status: 'EM_ATENDIMENTO' });
+    const r = await service.comentar(criador, 10, { mensagem: 'ok' });
+    expect(r.reaberto).toBe(true);
+    expect(tx.chamados.updateMany.mock.calls[0]![0].data).toMatchObject({ status: 'EM_ATENDIMENTO' });
+    // O comentário não é gravado duas vezes.
+    expect(tx.comentarios_chamados.create).toHaveBeenCalledTimes(1);
+    vi.clearAllMocks();
+    prisma.chamados.findFirst.mockResolvedValue(resolvido);
+    const nota = await service.comentar(tecnico, 10, { mensagem: 'Anotação da equipe', tipo_visibilidade: 'INTERNO' });
+    expect(nota.reaberto).toBe(false);
+    expect(tx.chamados.updateMany).not.toHaveBeenCalled();
+  });
+
   it('o criador reabre um chamado resolvido: limpa a resolução e audita a reabertura', async () => {
     tx.chamados.updateMany.mockResolvedValue({ count: 1 });
     tx.chamados.findUniqueOrThrow.mockResolvedValue({ ...resolvido, status: 'EM_ATENDIMENTO', data_resolucao: null });
-    const r = await service.mudarStatus(criador, 10, { status_novo: 'EM_ATENDIMENTO' });
+    const r = await service.mudarStatus(criador, 10, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: 'Continua sem funcionar' });
     expect(r.status_novo).toBe('EM_ATENDIMENTO');
     const chamada = tx.chamados.updateMany.mock.calls[0]![0];
     expect(chamada.where.status).toBe('RESOLVIDO');

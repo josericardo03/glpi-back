@@ -29,11 +29,34 @@ describe('CatalogoService', () => {
     $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const audit = { record: vi.fn() };
+  const chamados = { mudarStatus: vi.fn() };
   let service: CatalogoService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new CatalogoService(prisma as never, audit as never, EVENTOS_FALSOS as never);
+    service = new CatalogoService(prisma as never, audit as never, EVENTOS_FALSOS as never, chamados as never);
+  });
+
+  describe('problema', () => {
+    beforeEach(() => {
+      Object.assign(tx, { problemas: { create: vi.fn(async ({ data }: { data: object }) => ({ id: 5, ...data })) }, chamados_problemas: { create: vi.fn() } });
+    });
+
+    it('registrar um problema num chamado resolvido reabre o chamado', async () => {
+      prisma.chamados.findFirst.mockResolvedValue({ id: 1, status: 'RESOLVIDO' });
+      const r = await service.problema(gestor, { titulo: 'Falha no ERP', descricao: 'Cai toda segunda', prioridade: 'ALTA', id_chamado: 1 });
+      expect(r.chamado_reaberto).toBe(true);
+      expect(chamados.mudarStatus).toHaveBeenCalledWith(gestor, 1, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: 'Problema #5 registrado: Falha no ERP' });
+    });
+
+    it('chamado em atendimento ou concluído não muda', async () => {
+      for (const status of ['EM_ATENDIMENTO', 'CONCLUIDO']) {
+        prisma.chamados.findFirst.mockResolvedValue({ id: 1, status });
+        const r = await service.problema(gestor, { titulo: 'Falha no ERP', descricao: 'Cai toda segunda', prioridade: 'ALTA', id_chamado: 1 });
+        expect(r.chamado_reaberto).toBe(false);
+      }
+      expect(chamados.mudarStatus).not.toHaveBeenCalled();
+    });
   });
 
   describe('criarAprovacao', () => {

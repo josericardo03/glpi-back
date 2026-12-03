@@ -5,9 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  Max,
   MaxLength,
-  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
@@ -23,22 +21,6 @@ export const STATUS_MUDANCA = [
   'CONCLUIDA',
   'CANCELADA',
 ] as const;
-
-export class CsatDto {
-  @Type(() => Number)
-  @IsInt()
-  id_chamado: number;
-
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(5)
-  nota_satisfacao: number;
-
-  @IsOptional()
-  @IsString()
-  comentarios?: string;
-}
 
 export class CreateProblemaDto {
   @IsString()

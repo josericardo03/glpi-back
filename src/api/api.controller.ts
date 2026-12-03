@@ -184,9 +184,6 @@ export class ApiController {
         mudancas_chamados: {
           include: { mudancas: { select: { id: true, titulo: true, status: true } } },
         },
-        pesquisas_csat: {
-          select: { nota_satisfacao: true, comentarios: true, data_resposta: true },
-        },
         worklogs: {
           orderBy: { data_execucao: 'desc' },
           include: { usuarios: { select: { id: true, nome: true } } },
@@ -262,9 +259,6 @@ export class ApiController {
       ativos,
       problemas: chamado.chamados_problemas.map((vinculo) => vinculo.problemas),
       mudancas: chamado.mudancas_chamados.map((vinculo) => vinculo.mudancas),
-      csat: chamado.pesquisas_csat
-        ? { ...chamado.pesquisas_csat, avaliado: true }
-        : { avaliado: false },
       comentarios_chamados: comentarios,
       worklogs,
       historico_status_chamados: historico,

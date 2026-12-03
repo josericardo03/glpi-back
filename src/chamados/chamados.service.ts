@@ -259,7 +259,11 @@ export class ChamadosService {
     });
   }
 
-  async mudarStatus(user: AuthUser, id: number, dto: StatusChamadoDto) {
+  /**
+   * `comentarioRegistrado`: a reabertura veio de um comentário que já foi gravado, então o motivo
+   * não é repetido como novo comentário.
+   */
+  async mudarStatus(user: AuthUser, id: number, dto: StatusChamadoDto, opcoes: { comentarioRegistrado?: boolean } = {}) {
     const chamado = await this.obter(user, id);
     if (user.perfil === 'CRIADOR') {
       // Quem abriu o chamado só confirma a conclusão ou reabre um chamado já resolvido.
@@ -315,8 +319,12 @@ export class ChamadosService {
       slaVencido = true;
     }
 
-    const tempo = await this.tempoNoStatus(chamado);
     const reabrindo = chamado.status === 'RESOLVIDO' && dto.status_novo === 'EM_ATENDIMENTO';
+    const motivoReabertura = dto.motivo_reabertura?.trim();
+    if (reabrindo && !opcoes.comentarioRegistrado && (!motivoReabertura || motivoReabertura.length < 5)) {
+      throw new BadRequestException('Descreva o problema que continua para reabrir o chamado');
+    }
+    const tempo = await this.tempoNoStatus(chamado);
     const atualizado = await this.prisma.$transaction(async (tx) => {
       // Condicionar ao status lido evita que duas requisições simultâneas apliquem transições conflitantes.
       const alterado = await tx.chamados.updateMany({
@@ -346,6 +354,17 @@ export class ChamadosService {
           tempo_no_status_seg: tempo,
         },
       });
+      if (reabrindo && !opcoes.comentarioRegistrado) {
+        await tx.comentarios_chamados.create({
+          data: {
+            id_cliente: user.id_cliente,
+            id_chamado: id,
+            id_autor: user.id,
+            mensagem: `Chamado reaberto: ${motivoReabertura}`,
+            tipo_visibilidade: 'PUBLICO',
+          },
+        });
+      }
       await this.audit.record(tx, {
         id_cliente: user.id_cliente,
         acao: reabrindo ? 'REOPEN_CHAMADO' : 'UPDATE_STATUS',
@@ -357,6 +376,7 @@ export class ChamadosService {
         valor_novo: {
           status: dto.status_novo,
           resolucao: dto.resolucao ?? null,
+          ...(reabrindo ? { motivo_reabertura: motivoReabertura } : {}),
         },
       });
       return saved;
@@ -401,7 +421,14 @@ export class ChamadosService {
       return row;
     });
     void this.eventos.comentario(chamado, user.id, user.nome, visibilidade === 'INTERNO', dto.mensagem);
-    return comentario;
+    // Comentário público num chamado resolvido quer dizer que o problema continua: o chamado reabre.
+    // Nota interna da equipe não reabre.
+    let reaberto = false;
+    if (chamado.status === 'RESOLVIDO' && visibilidade === 'PUBLICO') {
+      await this.mudarStatus(user, id, { status_novo: 'EM_ATENDIMENTO', motivo_reabertura: dto.mensagem.trim() }, { comentarioRegistrado: true });
+      reaberto = true;
+    }
+    return { ...comentario, reaberto };
   }
 
   async pausar(user: AuthUser, id: number, dto: PausaDto) {
