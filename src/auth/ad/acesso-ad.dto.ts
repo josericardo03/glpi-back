@@ -25,6 +25,11 @@ export class PedidoAcessoDto {
   @MaxLength(150)
   email: string;
 
+  @IsString()
+  @MinLength(2, { message: 'Informe o cargo' })
+  @MaxLength(100)
+  cargo: string;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -47,8 +52,9 @@ export class DecisaoAcessoDto {
   @IsIn(PERFIS, { message: 'Escolha o perfil de acesso' })
   perfil?: (typeof PERFIS)[number];
 
-  /** O cargo é definido por quem autoriza, não por quem pede. */
-  @ValidateIf((o: DecisaoAcessoDto) => o.decisao === 'APROVAR')
+  /** Opcional: a pessoa informa o cargo no pedido; quem autoriza pode corrigir. */
+  @Transform(vazioParaUndefined)
+  @IsOptional()
   @IsString()
   @MinLength(2, { message: 'Informe o cargo' })
   @MaxLength(100)

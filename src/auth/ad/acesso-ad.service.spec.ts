@@ -97,11 +97,11 @@ describe('acesso pela conta da rede', () => {
 
   it('o pedido cria a conta pendente, sem senha local, e avisa os administradores', async () => {
     const { token_cadastro } = (await service.login({ login: 'mariasouza', senha: 'certa' }, ctx)) as { token_cadastro: string };
-    const r = await service.pedirAcesso({ token_cadastro, email: 'Maria@SEMA.mt.gov.br', motivo: 'Abrir chamados' }, ctx);
+    const r = await service.pedirAcesso({ token_cadastro, email: 'Maria@SEMA.mt.gov.br', cargo: ' Analista Ambiental ', motivo: 'Abrir chamados' }, ctx);
     expect(r).toEqual({ situacao: 'AGUARDANDO', nome: 'Maria Souza' });
     expect(tx.usuarios.create.mock.calls[0]![0].data).toMatchObject({
       email: 'maria@sema.mt.gov.br',
-      cargo: 'Não informado',
+      cargo: 'Analista Ambiental',
       status: 'PENDENTE_CONFIRMACAO',
       origem: 'AD',
       id_externo_ad: 'abc123',
@@ -111,9 +111,9 @@ describe('acesso pela conta da rede', () => {
   });
 
   it('token de cadastro inválido é recusado', async () => {
-    await expect(service.pedirAcesso({ token_cadastro: 'qualquer', email: 'a@x.com' }, ctx)).rejects.toThrow('acabou');
+    await expect(service.pedirAcesso({ token_cadastro: 'qualquer', email: 'a@x.com', cargo: 'x' }, ctx)).rejects.toThrow('acabou');
     const acesso = await jwt.signAsync({ guid: 'x', login: 'x', id_cliente: 1 }, { audience: 'itsm-portal' });
-    await expect(service.pedirAcesso({ token_cadastro: acesso, email: 'a@x.com' }, ctx)).rejects.toThrow('acabou');
+    await expect(service.pedirAcesso({ token_cadastro: acesso, email: 'a@x.com', cargo: 'x' }, ctx)).rejects.toThrow('acabou');
   });
 
   it('enquanto pendente ou recusado, só vê a situação; aprovado, entra', async () => {
@@ -126,8 +126,16 @@ describe('acesso pela conta da rede', () => {
     expect(auth.abrirSessao).toHaveBeenCalledTimes(1);
   });
 
-  it('aprovar define o perfil e o cargo; decisão repetida dá conflito', async () => {
-    prisma.usuarios.findFirst.mockResolvedValue({ id: 50, status: 'PENDENTE_CONFIRMACAO' });
+  it('aprovar sem cargo mantém o que a pessoa informou', async () => {
+    prisma.usuarios.findFirst.mockResolvedValue({ id: 50, status: 'PENDENTE_CONFIRMACAO', cargo: 'Analista Ambiental' });
+    tx.usuarios.updateMany.mockResolvedValue({ count: 1 });
+    tx.usuarios.findUniqueOrThrow.mockResolvedValue({ id: 50 });
+    await service.decidir(admin, 50, { decisao: 'APROVAR', perfil: 'CRIADOR' });
+    expect(tx.usuarios.updateMany.mock.calls[0]![0].data).toMatchObject({ cargo: 'Analista Ambiental' });
+  });
+
+  it('aprovar define o perfil e o cargo corrigido; decisão repetida dá conflito', async () => {
+    prisma.usuarios.findFirst.mockResolvedValue({ id: 50, status: 'PENDENTE_CONFIRMACAO', cargo: 'Analista' });
     tx.usuarios.updateMany.mockResolvedValue({ count: 1 });
     tx.usuarios.findUniqueOrThrow.mockResolvedValue({ id: 50, status: 'ATIVO', perfil: 'TECNICO' });
     await service.decidir(admin, 50, { decisao: 'APROVAR', perfil: 'TECNICO', cargo: ' Analista de Sistemas ' });

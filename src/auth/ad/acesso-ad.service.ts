@@ -187,8 +187,8 @@ export class AcessoAdService {
             nome: dados.nome,
             email,
             senha_hash: SEM_SENHA_LOCAL,
-            // Preenchido pelo administrador ao autorizar.
-            cargo: 'Não informado',
+            // Informado pela pessoa; o administrador pode corrigir ao autorizar.
+            cargo: dto.cargo.trim(),
             // Sem acesso a nada enquanto estiver pendente; o administrador escolhe o perfil ao aprovar.
             perfil: 'CRIADOR',
             status: 'PENDENTE_CONFIRMACAO',
@@ -238,6 +238,7 @@ export class AcessoAdService {
         nome: true,
         email: true,
         login_ad: true,
+        cargo: true,
         pedido_motivo: true,
         data_cadastro: true,
         departamento: { select: { id: true, nome: true } },
@@ -253,12 +254,13 @@ export class AcessoAdService {
       throw new ConflictException('Este pedido já foi decidido');
     }
     const aprovar = dto.decisao === 'APROVAR';
+    const cargo = dto.cargo?.trim() || pedido.cargo;
     const atualizado = await this.prisma.$transaction(async (tx) => {
       // Condicionado ao status lido: dois administradores decidindo ao mesmo tempo não passam juntos.
       const r = await tx.usuarios.updateMany({
         where: { id, id_cliente: user.id_cliente, status: pedido.status },
         data: aprovar
-          ? { status: 'ATIVO', perfil: dto.perfil!, cargo: dto.cargo!.trim(), decisao_motivo: null, data_decisao: new Date() }
+          ? { status: 'ATIVO', perfil: dto.perfil!, cargo, decisao_motivo: null, data_decisao: new Date() }
           : { status: 'RECUSADO', decisao_motivo: dto.motivo!.trim(), data_decisao: new Date() },
       });
       if (r.count === 0) throw new ConflictException('Este pedido já foi decidido');
@@ -268,7 +270,7 @@ export class AcessoAdService {
         tabela_afetada: 'usuarios',
         registro_id: id,
         valor_anterior: { status: pedido.status },
-        valor_novo: aprovar ? { status: 'ATIVO', perfil: dto.perfil!, cargo: dto.cargo!.trim() } : { status: 'RECUSADO' },
+        valor_novo: aprovar ? { status: 'ATIVO', perfil: dto.perfil!, cargo } : { status: 'RECUSADO' },
       });
       return tx.usuarios.findUniqueOrThrow({
         where: { id_cliente_id: { id_cliente: user.id_cliente, id } },
