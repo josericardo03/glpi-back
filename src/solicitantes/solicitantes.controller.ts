@@ -17,8 +17,8 @@ export class SolicitantesController {
   /** Situação da integração com o AD e o resultado da última sincronização. */
   @Get('ad')
   @Roles('ADMIN')
-  situacaoAd() {
-    return this.ad.situacao();
+  situacaoAd(@CurrentUser() user: AuthUser) {
+    return this.ad.situacao(user.id_cliente);
   }
 
   /** `forcar` passa pela proteção que impede inativar mais de 30% dos internos de uma vez. */
@@ -26,7 +26,7 @@ export class SolicitantesController {
   @Roles('ADMIN')
   @HttpCode(HttpStatus.OK)
   sincronizarAd(@CurrentUser() user: AuthUser, @Body() dto: SincronizarAdDto) {
-    return this.ad.sincronizar('MANUAL', user.id, dto.forcar === true);
+    return this.ad.sincronizar(user.id_cliente, 'MANUAL', user.id, dto.forcar === true);
   }
 
   @Get()

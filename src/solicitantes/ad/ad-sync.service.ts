@@ -28,6 +28,9 @@ const LOTE = 200;
  *
  * Configuração (.env): LDAP_URL, LDAP_BASE_DN, LDAP_USUARIO, LDAP_SENHA e, opcionais, LDAP_ID_CLIENTE,
  * LDAP_IGNORAR_LOGIN (regex, padrão "admin$"), LDAP_IGNORAR_CAMINHOS (separados por ";") e LDAP_HORA (padrão 2).
+ *
+ * O botão "Sincronizar" grava na organização de quem clica (a principal ou a de demonstração). A rodada
+ * automática atualiza a organização do LDAP_ID_CLIENTE e toda organização que já foi sincronizada.
  */
 @Injectable()
 export class AdSyncService implements OnModuleInit, OnModuleDestroy {
@@ -35,8 +38,8 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private emAndamento = false;
   private ultimoDiaAutomatico: string | null = null;
-  ultima: ResultadoSincronizacao | null = null;
-  ultimoErro: { em: string; mensagem: string } | null = null;
+  private readonly ultimas = new Map<number, ResultadoSincronizacao>();
+  private readonly erros = new Map<number, { em: string; mensagem: string }>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -58,13 +61,13 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
     return sincronizacaoConfigurada(this.config);
   }
 
-  situacao() {
+  situacao(idCliente: number) {
     return {
       configurado: this.configurado(),
       sincronizando: this.emAndamento,
       hora_automatica: this.hora(),
-      ultima: this.ultima,
-      ultimo_erro: this.ultimoErro,
+      ultima: this.ultimas.get(idCliente) ?? null,
+      ultimo_erro: this.erros.get(idCliente) ?? null,
     };
   }
 
@@ -80,10 +83,15 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
     const hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: FUSO, hour: '2-digit', hourCycle: 'h23' }).format(agora));
     if (hora < this.hora() || this.ultimoDiaAutomatico === dia) return;
     this.ultimoDiaAutomatico = dia;
-    try {
-      await this.sincronizar('AUTOMATICA');
-    } catch (erro) {
-      this.logger.warn(`Sincronização automática com o AD falhou: ${erro instanceof Error ? erro.message : String(erro)}`);
+    const principal = await idClienteAd(this.prisma, this.config).catch(() => null);
+    const jaSincronizadas = await this.prisma.solicitantes.findMany({ where: { origem: 'AD' }, distinct: ['id_cliente'], select: { id_cliente: true } });
+    const clientes = new Set([...(principal ? [principal] : []), ...jaSincronizadas.map((s) => s.id_cliente)]);
+    for (const idCliente of clientes) {
+      try {
+        await this.sincronizar(idCliente, 'AUTOMATICA');
+      } catch (erro) {
+        this.logger.warn(`Sincronização automática com o AD (organização ${idCliente}) falhou: ${erro instanceof Error ? erro.message : String(erro)}`);
+      }
     }
   }
 
@@ -109,38 +117,33 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private idCliente() {
-    return idClienteAd(this.prisma, this.config);
-  }
-
-  async sincronizar(origem: 'AUTOMATICA' | 'MANUAL', idUsuario: number | null = null, forcar = false): Promise<ResultadoSincronizacao> {
+  async sincronizar(idCliente: number, origem: 'AUTOMATICA' | 'MANUAL', idUsuario: number | null = null, forcar = false): Promise<ResultadoSincronizacao> {
     if (!this.configurado()) throw new ServiceUnavailableException('A integração com o AD não está configurada no servidor');
     if (this.emAndamento) throw new ConflictException('Já existe uma sincronização com o AD em andamento');
     this.emAndamento = true;
     const iniciado = new Date();
     try {
-      const resultado = await this.executar(origem, iniciado, idUsuario, forcar);
-      this.ultima = resultado;
-      this.ultimoErro = null;
+      const resultado = await this.executar(idCliente, origem, iniciado, idUsuario, forcar);
+      this.ultimas.set(idCliente, resultado);
+      this.erros.delete(idCliente);
       this.logger.log(
         `AD sincronizado: ${resultado.encontrados} encontrados, ${resultado.criados} novos, ${resultado.atualizados} atualizados, ${resultado.inativados} inativados, ${resultado.ignorados} ignorados.`,
       );
       return resultado;
     } catch (erro) {
       // A mensagem de erro do LDAP não traz a senha; vai para a tela do administrador.
-      this.ultimoErro = { em: new Date().toISOString(), mensagem: erro instanceof Error ? erro.message : String(erro) };
+      this.erros.set(idCliente, { em: new Date().toISOString(), mensagem: erro instanceof Error ? erro.message : String(erro) });
       throw erro;
     } finally {
       this.emAndamento = false;
     }
   }
 
-  private async executar(origem: ResultadoSincronizacao['origem'], iniciado: Date, idUsuario: number | null, forcar: boolean) {
+  private async executar(idCliente: number, origem: ResultadoSincronizacao['origem'], iniciado: Date, idUsuario: number | null, forcar: boolean) {
     const lidas = await this.buscarNoAd();
     if (!lidas.length) throw new ServiceUnavailableException('O AD não devolveu nenhum usuário. Confira LDAP_BASE_DN e a conta de serviço.');
     const regras = this.regras();
     const pessoas = lidas.filter((p) => !deveIgnorar(p, regras));
-    const idCliente = await this.idCliente();
 
     const [existentes, departamentos] = await Promise.all([
       this.prisma.solicitantes.findMany({
@@ -195,7 +198,11 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
       const mudou = (Object.keys(data) as (keyof typeof data)[]).some((k) => (data[k] ?? null) !== (atual[k] ?? null));
       if (mudou) alteracoes.push({ id: atual.id, inativa: atual.status === 'ATIVO' && status === 'INATIVO', data });
     }
-    const sumidos = existentes.filter((e) => e.status === 'ATIVO' && e.id_externo && !vistos.has(e.id_externo));
+    // Só a organização do AD (LDAP_ID_CLIENTE) espelha o AD por inteiro. Nas outras (ex.: a de demonstração)
+    // a sincronização só acrescenta e atualiza: quem já estava cadastrado e não está no AD continua ativo.
+    const principal = await idClienteAd(this.prisma, this.config).catch(() => null);
+    const sumidos =
+      principal === idCliente ? existentes.filter((e) => e.status === 'ATIVO' && e.id_externo && !vistos.has(e.id_externo)) : [];
 
     // Proteção contra configuração errada (base ou filtro trocados): não inativa meio cadastro de uma vez.
     const inativacoes = sumidos.length + alteracoes.filter((a) => a.inativa).length;
