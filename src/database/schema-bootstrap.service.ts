@@ -29,6 +29,7 @@ export const MIGRACOES: Migracao[] = [
   { nome: '009_logo_branding', arquivo: 'itsm-logo-branding.sql' },
   { nome: '010_solicitantes_redmine', arquivo: 'itsm-solicitantes-redmine.sql' },
   { nome: '011_solicitantes_ad', arquivo: 'itsm-solicitantes-ad.sql' },
+  { nome: '012_acesso_ad', arquivo: 'itsm-acesso-ad.sql' },
 ];
 
 /** Identificador do lock que impede duas instâncias de migrarem ao mesmo tempo. */

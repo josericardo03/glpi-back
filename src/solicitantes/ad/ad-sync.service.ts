@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { Client } from 'ldapts';
 import { AuditService } from '../../audit/audit.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ATRIBUTOS_AD, ATRIBUTOS_BINARIOS_AD, FILTRO_PESSOAS, idClienteAd, regrasIgnorarAd, sincronizacaoConfigurada } from './ad-config.js';
 import { acharDepartamento, deveIgnorar, lerEntrada, type PessoaAd, type RegrasIgnorar } from './ad-mapeamento.js';
 
 export type ResultadoSincronizacao = {
@@ -18,7 +19,6 @@ export type ResultadoSincronizacao = {
 };
 
 const FUSO = 'America/Cuiaba';
-const ATRIBUTOS = ['objectGUID', 'sAMAccountName', 'displayName', 'cn', 'mail', 'department', 'userAccountControl'];
 const LOTE = 200;
 
 /**
@@ -55,7 +55,7 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   configurado() {
-    return ['LDAP_URL', 'LDAP_BASE_DN', 'LDAP_USUARIO', 'LDAP_SENHA'].every((k) => !!this.config.get<string>(k)?.trim());
+    return sincronizacaoConfigurada(this.config);
   }
 
   situacao() {
@@ -88,18 +88,7 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   private regras(): RegrasIgnorar {
-    const login = this.config.get<string>('LDAP_IGNORAR_LOGIN') ?? 'admin$';
-    let regex: RegExp | null = null;
-    try {
-      regex = login ? new RegExp(login, 'i') : null;
-    } catch {
-      this.logger.warn('LDAP_IGNORAR_LOGIN não é uma expressão regular válida; nenhum login será ignorado.');
-    }
-    const caminhos = (this.config.get<string>('LDAP_IGNORAR_CAMINHOS') ?? 'OU=Conta de Servicos')
-      .split(';')
-      .map((c) => c.trim())
-      .filter(Boolean);
-    return { login: regex, caminhos };
+    return regrasIgnorarAd(this.config, (m) => this.logger.warn(m));
   }
 
   /** Lê todas as contas de pessoas da base configurada, em páginas. */
@@ -109,9 +98,9 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
       await cliente.bind(this.config.get<string>('LDAP_USUARIO')!, this.config.get<string>('LDAP_SENHA')!);
       const { searchEntries } = await cliente.search(this.config.get<string>('LDAP_BASE_DN')!, {
         scope: 'sub',
-        filter: '(&(objectClass=user)(objectCategory=person))',
-        attributes: ATRIBUTOS,
-        explicitBufferAttributes: ['objectGUID', 'objectguid', 'objectGuid'],
+        filter: FILTRO_PESSOAS,
+        attributes: ATRIBUTOS_AD,
+        explicitBufferAttributes: ATRIBUTOS_BINARIOS_AD,
         paged: { pageSize: 500 },
       });
       return searchEntries.map((e) => lerEntrada(e)).filter((p): p is PessoaAd => p !== null);
@@ -120,16 +109,8 @@ export class AdSyncService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Organização que recebe os usuários do AD: LDAP_ID_CLIENTE ou a primeira cadastrada. */
-  private async idCliente() {
-    const configurado = Number(this.config.get<string>('LDAP_ID_CLIENTE'));
-    const cliente = await this.prisma.clientes.findFirst({
-      where: Number.isInteger(configurado) && configurado > 0 ? { id: configurado } : { status: 'ATIVO' },
-      orderBy: { id: 'asc' },
-      select: { id: true },
-    });
-    if (!cliente) throw new ServiceUnavailableException('Organização para os usuários do AD não encontrada (LDAP_ID_CLIENTE)');
-    return cliente.id;
+  private idCliente() {
+    return idClienteAd(this.prisma, this.config);
   }
 
   async sincronizar(origem: 'AUTOMATICA' | 'MANUAL', idUsuario: number | null = null, forcar = false): Promise<ResultadoSincronizacao> {

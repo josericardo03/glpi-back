@@ -47,6 +47,8 @@ const usuarioPublico = {
   status: true,
   id_departamento: true,
   data_cadastro: true,
+  origem: true,
+  login_ad: true,
 } as const;
 
 @Injectable()
@@ -171,6 +173,9 @@ export class AdminService {
       throw new BadRequestException('Você não pode desativar a própria conta nem alterar o próprio perfil');
     }
     if (dto.id_departamento) await this.exigeDepartamento(user.id_cliente, dto.id_departamento);
+    if (dto.senha_hash && atual.origem === 'AD') {
+      throw new BadRequestException('Esta pessoa entra com a conta da rede; a senha dela é a do AD.');
+    }
     const senhaHash = dto.senha_hash ? await this.normalizarSenha(dto.senha_hash) : undefined;
     try {
       return await this.prisma.$transaction(async (tx) => {

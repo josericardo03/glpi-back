@@ -4,6 +4,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuditModule } from '../audit/audit.module.js';
+import { AcessoAdController } from './ad/acesso-ad.controller.js';
+import { AcessoAdService } from './ad/acesso-ad.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService, JWT_AUDIENCE, JWT_ISSUER } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
@@ -27,9 +29,10 @@ import { SessoesService } from './sessoes.service.js';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AcessoAdController],
   providers: [
     AuthService,
+    AcessoAdService,
     SessoesService,
     JwtStrategy,
     {

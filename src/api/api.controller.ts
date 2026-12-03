@@ -109,6 +109,8 @@ export class ApiController {
           avatar_url: true,
           data_cadastro: true,
           ultimo_login: true,
+          origem: true,
+          login_ad: true,
         },
       }),
       this.prisma.usuarios.count({ where }),

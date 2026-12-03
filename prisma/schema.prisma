@@ -710,6 +710,12 @@ model usuarios {
   mfa_segredo                  String?                        @db.VarChar(255)
   mfa_ultimo_passo             BigInt?
   mfa_codigos_hash             String[]                       @default([])
+  origem                       String                         @default("LOCAL") @db.VarChar(20)
+  login_ad                     String?                        @db.VarChar(100)
+  id_externo_ad                String?                        @db.VarChar(255)
+  pedido_motivo                String?                        @db.VarChar(500)
+  decisao_motivo               String?                        @db.VarChar(500)
+  data_decisao                 DateTime?                      @db.Timestamptz(6)
   sessoes                      sessoes[]
   tokens_recuperacao           tokens_recuperacao[]
   artigos_kb                   artigos_kb[]

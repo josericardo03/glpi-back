@@ -12,6 +12,7 @@ Guia de quem mantém o ITSM no ar: variáveis, logs, métricas, backup/restaura�
 | `INTEGRACOES_SECRET` | Chave que cifra senhas de SMTP, segredos de webhook e tokens. Se mudar, reconfigure as integrações. |
 | `CORS_ORIGIN` | Origem exata do front (com cookies, não deixe aberto). |
 | `LDAP_URL`, `LDAP_BASE_DN`, `LDAP_USUARIO`, `LDAP_SENHA` | Opcionais. Sincronização dos usuários internos com o AD. Extras: `LDAP_ID_CLIENTE` (organização que recebe; padrão a primeira), `LDAP_HORA` (padrão 2), `LDAP_IGNORAR_LOGIN` (regex, padrão `admin$`), `LDAP_IGNORAR_CAMINHOS` (separados por `;`, padrão `OU=Conta de Servicos`). |
+| `LDAP_LOGIN`, `LDAP_FORMATO_LOGIN` | Login com a conta da rede: ligado quando `LDAP_URL` e `LDAP_BASE_DN` existem; `LDAP_LOGIN=false` desliga. O formato padrão do login conferido no AD é `{login}@{dominio}` (domínio tirado dos `DC=` da base ou de `LDAP_DOMINIO`). |
 | `REDMINE_URL` | Opcional. Endereço do Redmine: com ele, o vínculo feito só com o número do chamado vira link. |
 | `APP_URL` | URL pública do front: entra nos links dos e-mails (recuperar senha, chamados). |
 | `TRUST_PROXY` | Proxies confiáveis para `req.ip` (o padrão atende o nginx do compose). |

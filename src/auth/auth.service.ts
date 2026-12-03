@@ -131,14 +131,20 @@ export class AuthService {
       }
     }
 
+    const resposta = await this.abrirSessao(usuario, ctx, { mfa: usuario.mfa_ativo });
+    this.limitador.limpar(chaveEmail);
+    return resposta;
+  }
+
+  /** Cria a sessão e os tokens de um usuário já autenticado (pela senha local ou pelo AD). */
+  async abrirSessao(usuario: UsuarioComCliente, ctx: Contexto, detalhes: Record<string, string | number | boolean | null> = {}) {
     const perfil = this.assertPerfil(usuario.perfil);
     const sessao = await this.sessoes.criar(usuario.id_cliente, usuario.id, ctx);
     await this.prisma.usuarios.update({
       where: { id_cliente_id: { id_cliente: usuario.id_cliente, id: usuario.id } },
       data: { ultimo_login: new Date() },
     });
-    await this.registrar(usuario.id_cliente, usuario.id, 'LOGIN', { sessao: sessao.id, mfa: usuario.mfa_ativo });
-    this.limitador.limpar(chaveEmail);
+    await this.registrar(usuario.id_cliente, usuario.id, 'LOGIN', { sessao: sessao.id, ...detalhes });
 
     const access_token = await this.emitirAcesso(usuario, perfil, sessao.id);
     const user = this.toAuthUser(usuario, perfil, sessao.id);
@@ -295,6 +301,7 @@ export class AuthService {
   async trocarSenha(user: AuthUser, senhaAtual: string, novaSenha: string, ctx: Contexto) {
     this.limitador.exigir(`senha:${user.id_cliente}:${user.id}`, 8, 10 * 60_000, 'Muitas tentativas. Aguarde alguns minutos.');
     const usuario = await this.carregarUsuario(user.id_cliente, user.id);
+    if (usuario?.origem === 'AD') throw new BadRequestException('Você entra com a conta da rede: troque a senha no Windows.');
     if (!usuario || !(await this.verificarSenha(senhaAtual, usuario.senha_hash))) {
       throw new ForbiddenException('Senha atual incorreta');
     }
@@ -322,8 +329,9 @@ export class AuthService {
     this.limitador.exigir(`esqueci:email:${email}`, 3, 3600_000);
     const resposta = { mensagem: 'Se o e-mail estiver cadastrado, enviamos as instruções para redefinir a senha.' };
 
+    // Quem entra pelo AD não tem senha aqui: a senha é a da rede e se troca no Windows.
     const usuarios = await this.prisma.usuarios.findMany({
-      where: { email, status: 'ATIVO', clientes: { status: 'ATIVO' }, ...(idCliente !== undefined ? { id_cliente: idCliente } : {}) },
+      where: { email, origem: 'LOCAL', status: 'ATIVO', clientes: { status: 'ATIVO' }, ...(idCliente !== undefined ? { id_cliente: idCliente } : {}) },
       include: { clientes: true },
       take: 5,
     });
@@ -388,6 +396,7 @@ export class AuthService {
     const usuario = await this.carregarUsuario(user.id_cliente, user.id);
     if (!usuario) throw new UnauthorizedException();
     if (usuario.mfa_ativo) throw new ConflictException('A verificação em duas etapas já está ativa');
+    if (usuario.origem === 'AD') throw new BadRequestException('A verificação em duas etapas não se aplica a quem entra com a conta da rede.');
     const segredo = gerarSegredo();
     await this.prisma.usuarios.update({
       where: { id_cliente_id: { id_cliente: user.id_cliente, id: user.id } },

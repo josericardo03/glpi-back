@@ -10,7 +10,7 @@ import {
 } from 'class-validator';
 
 const PERFIS = ['ADMIN', 'GESTOR', 'TECNICO', 'CRIADOR'] as const;
-const STATUS_USUARIO = ['ATIVO', 'DESATIVADO', 'PENDENTE_CONFIRMACAO'] as const;
+const STATUS_USUARIO = ['ATIVO', 'DESATIVADO', 'PENDENTE_CONFIRMACAO', 'RECUSADO'] as const;
 
 export class CreateUsuarioDto {
   @IsString()
