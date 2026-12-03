@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { comNomes, fatia, includeNomes, type ConsultaLista } from './chamado-consulta.js';
 import { ListagemService } from './listagem.service.js';
 import { PainelService } from './painel.service.js';
+import { RelatorioService, type ConsultaRelatorio } from './relatorio.service.js';
 
 @Controller()
 export class ApiController {
@@ -29,6 +30,7 @@ export class ApiController {
     private readonly prisma: PrismaService,
     private readonly listagem: ListagemService,
     private readonly painel: PainelService,
+    private readonly relatorio: RelatorioService,
     private readonly config: ConfigService,
   ) {}
 
@@ -41,6 +43,13 @@ export class ApiController {
   @Roles('GESTOR')
   tma(@CurrentUser() user: AuthUser, @Query('de') de?: string, @Query('ate') ate?: string) {
     return this.painel.tma(user, de, ate);
+  }
+
+  /** Relatório de chamados abertos no período, com filtros por pessoa, setor, assunto e grupo. */
+  @Get('relatorios/chamados')
+  @Roles('GESTOR')
+  relatorioChamados(@CurrentUser() user: AuthUser, @Query() consulta: ConsultaRelatorio) {
+    return this.relatorio.chamados(user, consulta);
   }
 
   @Get('clientes')

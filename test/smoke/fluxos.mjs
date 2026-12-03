@@ -316,6 +316,14 @@ async function main() {
   const dia = new Date().toISOString().slice(0, 10);
   const tma = await api(G, 'GET', `/relatorios/tma?de=${dia}&ate=${dia}`);
   confere('relatório TMA', tma.status === 200 && tma.dados.total_fechados >= 1, tma);
+  const rel = await api(G, 'GET', `/relatorios/chamados?de=${dia}&ate=${dia}`);
+  confere('relatório de chamados', rel.status === 200 && rel.dados.totais.total >= 1 && rel.dados.chamados.length === rel.dados.totais.total, rel);
+  confere('relatório: soma por assunto bate com o total', rel.dados.por_categoria.reduce((t, x) => t + x.total, 0) === rel.dados.totais.total);
+  const tecRel = rel.dados.por_tecnico.find((x) => x.id);
+  const relTec = await api(G, 'GET', `/relatorios/chamados?de=${dia}&ate=${dia}&id_tecnico=${tecRel.id}`);
+  confere('relatório por técnico', relTec.dados.totais.total === tecRel.total && relTec.dados.chamados.every((c) => c.tecnico === tecRel.nome), relTec.dados.totais);
+  confere('relatório exige período', (await api(G, 'GET', '/relatorios/chamados')).status === 400);
+  confere('técnico não vê relatório', (await api(T, 'GET', `/relatorios/chamados?de=${dia}&ate=${dia}`)).status === 403);
   confere('solicitante vê só o próprio painel', (await api(S2, 'GET', '/dashboards/resumo')).dados?.kpis?.total_periodo === 0);
 
   // ---------- ativos ----------
