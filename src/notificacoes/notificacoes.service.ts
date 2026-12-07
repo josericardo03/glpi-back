@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
+import { EmailService } from '../integracoes/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateNotificacaoDto } from './dto/criar-notificacao.dto.js';
 import { MarcarNotificacaoDto } from './dto/notificacao.dto.js';
@@ -10,6 +11,7 @@ export class NotificacoesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly email: EmailService,
   ) {}
 
   async criar(user: AuthUser, dto: CreateNotificacaoDto) {
@@ -17,7 +19,7 @@ export class NotificacoesService {
       where: { id: dto.id_usuario, id_cliente: user.id_cliente },
     });
     if (!destino) throw new NotFoundException('Usuário não encontrado');
-    return this.prisma.$transaction(async (tx) => {
+    const criada = await this.prisma.$transaction(async (tx) => {
       const row = await tx.notificacoes.create({
         data: {
           id_cliente: user.id_cliente,
@@ -36,6 +38,9 @@ export class NotificacoesService {
       });
       return row;
     });
+    // Como as demais notificações, esta também vai por e-mail; uma falha no envio não desfaz o aviso.
+    void this.email.enviarParaUsuario(user.id_cliente, criada.id_usuario, criada.titulo, criada.mensagem).catch(() => undefined);
+    return criada;
   }
 
   async ler(user: AuthUser, id: number) {

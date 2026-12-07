@@ -161,6 +161,11 @@ async function main() {
     confere('SMTP sem host é recusado', (await api(A, 'POST', '/admin/integracoes', { nome: `ruim ${sufixo}`, tipo: 'SMTP', configuracoes: { port: 25 } })).status === 400);
     const edit = await api(A, 'PATCH', `/admin/integracoes/${integ.dados.id}`, { configuracoes: { host, port: smtp.porta, password: '[criptografado]', user: 'robo', from: 'ITSM <itsm@teste.local>' } });
     confere('edição mantém o segredo já gravado', edit.status === 200 && edit.dados.configuracoes.password === '[criptografado]', edit);
+    const antigo = await api(A, 'PATCH', `/admin/integracoes/${integ.dados.id}`, { configuracoes: { host, port: smtp.porta, password: '[criptografado]', user: 'robo', from: 'ITSM <itsm@teste.local>', tls_antigo: true } });
+    confere('guarda a opção de servidor antigo', antigo.status === 200 && antigo.dados.configuracoes.tls_antigo === true && antigo.dados.configuracoes.password === '[criptografado]', antigo);
+    const aviso = await api(A, 'POST', '/notificacoes', { id_usuario: tec.id, titulo: `Aviso manual ${sufixo}`, mensagem: 'Reunião da equipe às 14h' });
+    await pausa(800);
+    confere('aviso criado à mão também vai por e-mail', aviso.status === 201 && smtp.mensagens.some((m) => m.para === tec.email && m.corpo.includes('14h')), smtp.mensagens.map((m) => m.para));
   }
 
   // ---------- webhook ----------

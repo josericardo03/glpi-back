@@ -23,6 +23,16 @@ Guia de quem mantém o ITSM no ar: variáveis, logs, métricas, backup/restaura�
 | `REDE_PERMITE_INTERNA` | `true` permite webhooks/SMTP para IPs privados. Deixe desligado, salvo rede interna controlada. |
 | `DB_BOOTSTRAP_STRICT` | Em produção, falhar a subida se uma migração não puder ser aplicada. |
 
+## E-mail das notificações
+
+Toda notificação do portal também é enviada por e-mail à pessoa, desde que a organização tenha uma integração SMTP ativa
+(Administração → Integrações; cada organização tem a sua). Use "Enviar e-mail de teste" para conferir. Os envios e as falhas
+ficam no histórico da integração. Defina `APP_URL` para os e-mails saírem com o link do chamado.
+
+Servidor antigo da rede interna (só TLS 1.0 ou certificado vencido): marque "Servidor interno antigo". A conexão segue
+criptografada, mas o portal não confere a identidade do servidor; use apenas na rede interna e peça a renovação do
+certificado.
+
 ## Logs
 
 Em produção cada evento é **uma linha JSON** no stdout (stderr para erros):

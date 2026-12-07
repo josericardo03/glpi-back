@@ -14,6 +14,8 @@ export type ConfigSmtp = {
   pass?: string;
   from: string;
   enviarNotificacoes: boolean;
+  /** Servidor interno antigo: aceita TLS 1.0 e certificado vencido ou próprio. Desligado por padrão. */
+  tlsAntigo: boolean;
 };
 
 export type ResultadoEnvio = { ok: true } | { ok: false; erro: string };
@@ -52,6 +54,7 @@ export class EmailService {
       pass,
       from: String(cfg.from ?? cfg.remetente ?? user ?? `itsm@${host}`),
       enviarNotificacoes: cfg.enviar_notificacoes !== false && cfg.enviar_notificacoes !== 'false',
+      tlsAntigo: cfg.tls_antigo === true || cfg.tls_antigo === 'true',
     };
   }
 
@@ -68,6 +71,8 @@ export class EmailService {
       port: cfg.port,
       secure: cfg.secure,
       auth: cfg.user ? { user: cfg.user, pass: cfg.pass ?? '' } : undefined,
+      // A conexão continua criptografada, mas sem conferir quem é o servidor: só para relay da rede interna.
+      ...(cfg.tlsAntigo && { tls: { rejectUnauthorized: false, minVersion: 'TLSv1' as const, ciphers: 'DEFAULT@SECLEVEL=0' } }),
       connectionTimeout: 8000,
       greetingTimeout: 8000,
       socketTimeout: 15000,
