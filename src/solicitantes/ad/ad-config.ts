@@ -5,7 +5,7 @@ import type { RegrasIgnorar } from './ad-mapeamento.js';
 
 /** Configuração do AD compartilhada pela sincronização e pelo login com a conta da rede. */
 
-export const ATRIBUTOS_AD = ['objectGUID', 'sAMAccountName', 'displayName', 'cn', 'mail', 'department', 'userAccountControl'];
+export const ATRIBUTOS_AD = ['objectGUID', 'sAMAccountName', 'displayName', 'cn', 'mail', 'department', 'description', 'userAccountControl'];
 /** O nome do atributo binário pode vir com outra caixa conforme o servidor. */
 export const ATRIBUTOS_BINARIOS_AD = ['objectGUID', 'objectguid', 'objectGuid'];
 export const FILTRO_PESSOAS = '(&(objectClass=user)(objectCategory=person))';

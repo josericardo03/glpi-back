@@ -49,6 +49,7 @@ export function lerEntrada(original: Record<string, unknown>): PessoaAd | null {
     cn: campos.get('cn'),
     mail: campos.get('mail'),
     department: campos.get('department'),
+    description: campos.get('description'),
     userAccountControl: campos.get('useraccountcontrol'),
   };
   const bruto = Array.isArray(entrada.objectGUID) ? entrada.objectGUID[0] : entrada.objectGUID;
@@ -64,7 +65,8 @@ export function lerEntrada(original: Record<string, unknown>): PessoaAd | null {
     nome: limitar(nome, 150)!,
     // Há contas com texto que não é e-mail neste campo.
     email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? limitar(email.toLowerCase(), 150) : null,
-    setor: limitar(texto(entrada.department), 255),
+    // Na SEMA muitas contas têm o departamento vazio e o setor na descrição, ex.: "GATI / CITI".
+    setor: limitar(texto(entrada.department) ?? texto(entrada.description), 255),
     ativa: (uac & CONTA_DESATIVADA) === 0,
     dn: String(entrada.dn ?? ''),
   };
@@ -88,10 +90,11 @@ export const normalizar = (valor: string) =>
 /**
  * Procura o departamento do setor informado no AD: o texto inteiro ou cada parte dele ("Nucleo/CTI-Coordenadoria
  * de Tecnologia" tenta também "CTI" e "Coordenadoria de Tecnologia"), comparando com o nome e com a sigla.
+ * As partes são tentadas da última para a primeira: o AD escreve do nível maior para o menor ("GATI / CITI").
  */
 export function acharDepartamento(setor: string | null, departamentos: DepartamentoRef[]) {
   if (!setor) return null;
-  const candidatos = [setor, ...setor.split(/[/\-–|]/)].map(normalizar).filter((c) => c.length >= 2);
+  const candidatos = [setor, ...setor.split(/[/\-–|]/).reverse()].map(normalizar).filter((c) => c.length >= 2);
   for (const candidato of candidatos) {
     const achado = departamentos.find((d) => normalizar(d.nome) === candidato || normalizar(d.codigo_sigla) === candidato);
     if (achado) return achado.id;

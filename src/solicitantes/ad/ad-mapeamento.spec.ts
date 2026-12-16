@@ -33,6 +33,11 @@ describe('conversão de usuário do AD', () => {
     expect(p?.setor).toBeNull();
   });
 
+  it('sem departamento, o setor vem da descrição', () => {
+    expect(lerEntrada(entrada({ department: [], description: 'GATI / CITI' }))?.setor).toBe('GATI / CITI');
+    expect(lerEntrada(entrada({ description: 'Outra coisa' }))?.setor).toBe('Nucleo/CTI-Coordenadoria de Tecnologia da Informação');
+  });
+
   it('sem GUID, login ou nome a entrada é ignorada', () => {
     expect(lerEntrada(entrada({ objectGUID: undefined }))).toBeNull();
     expect(lerEntrada(entrada({ sAMAccountName: '' }))).toBeNull();
@@ -60,6 +65,15 @@ describe('setor do AD para departamento', () => {
   it('acha por uma parte do texto ou pela sigla', () => {
     expect(acharDepartamento('Nucleo/CTI-Coordenadoria de Tecnologia da Informação', deptos)).toBe(1);
     expect(acharDepartamento('gab', deptos)).toBe(2);
+  });
+
+  it('escolhe o nível mais específico, o último do texto', () => {
+    const niveis = [
+      { id: 3, nome: 'GATI', codigo_sigla: 'GATI' },
+      { id: 4, nome: 'Coordenadoria de Infraestrutura', codigo_sigla: 'CITI' },
+    ];
+    expect(acharDepartamento('GATI / CITI', niveis)).toBe(4);
+    expect(acharDepartamento('GATI / Outra', niveis)).toBe(3);
   });
 
   it('sem correspondência devolve null', () => {
