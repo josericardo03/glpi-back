@@ -88,3 +88,79 @@ describe('StorageService: modo disco', () => {
     await expect(storage.carregar({ caminho_storage: 'disco://../../etc/passwd', conteudo: null })).rejects.toBeDefined();
   });
 });
+
+describe('StorageService: S3 e vídeos', () => {
+  const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
+  const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(32)]);
+  const enviados: { tipo: string; entrada: Record<string, unknown> }[] = [];
+  const guardado = new Map<string, Buffer>();
+
+  class ComS3Falso extends StorageService {
+    protected override clienteS3() {
+      return {
+        send: async (comando: { constructor: { name: string }; input: Record<string, unknown> }) => {
+          enviados.push({ tipo: comando.constructor.name, entrada: comando.input });
+          const chave = comando.input.Key as string;
+          if (comando.constructor.name === 'PutObjectCommand') guardado.set(chave, comando.input.Body as Buffer);
+          if (comando.constructor.name === 'DeleteObjectCommand') guardado.delete(chave);
+          if (comando.constructor.name === 'GetObjectCommand') {
+            const arquivo = guardado.get(chave);
+            if (!arquivo) throw new Error('NoSuchKey');
+            return { Body: { transformToByteArray: async () => new Uint8Array(arquivo) } };
+          }
+          return {};
+        },
+      } as never;
+    }
+  }
+  const storage = new ComS3Falso();
+
+  beforeEach(() => {
+    enviados.length = 0;
+    guardado.clear();
+    process.env.ANEXOS_STORAGE = 's3';
+    process.env.S3_BUCKET = 'glpi';
+  });
+  afterEach(() => {
+    delete process.env.ANEXOS_STORAGE;
+    delete process.env.S3_BUCKET;
+  });
+
+  it('aceita vídeo mp4 e webm quando o S3 está ligado', () => {
+    expect(storage.validar(1, 2, arquivo('tela.mp4', MP4)).tipo_mime).toBe('video/mp4');
+    expect(storage.validar(1, 2, arquivo('tela.webm', WEBM)).tipo_mime).toBe('video/webm');
+    expect(storage.validar(1, 2, arquivo('tela.mp4', MP4)).video).toBe(true);
+    expect(storage.validar(1, 2, arquivo('foto.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).video).toBe(false);
+  });
+
+  it('recusa vídeo com conteúdo que não é vídeo', () => {
+    expect(() => storage.validar(1, 2, arquivo('falso.mp4', Buffer.from('<script>alert(1)</script>')))).toThrow(BadRequestException);
+  });
+
+  it('recusa vídeo quando o armazenamento não é S3', () => {
+    process.env.ANEXOS_STORAGE = 'disco';
+    expect(() => storage.validar(1, 2, arquivo('tela.mp4', MP4))).toThrow(/não está habilitado/);
+  });
+
+  it('vídeo vai até 200 MB e os demais tipos até 20 MB', () => {
+    const grandeVideo = { ...arquivo('tela.mp4', MP4), size: 150 * 1024 * 1024 };
+    expect(storage.validar(1, 2, grandeVideo).tamanho_bytes).toBe(150 * 1024 * 1024);
+    expect(() => storage.validar(1, 2, { ...arquivo('tela.mp4', MP4), size: 201 * 1024 * 1024 })).toThrow(/200 MB/);
+    expect(() => storage.validar(1, 2, { ...arquivo('x.txt', Buffer.from('a')), size: 21 * 1024 * 1024 })).toThrow(/20 MB/);
+  });
+
+  it('usa o prefixo s3:// e grava, lê e apaga no bucket', async () => {
+    const r = storage.validar(1, 2, arquivo('tela.mp4', MP4));
+    expect(r.caminho_storage.startsWith('s3://1/2/')).toBe(true);
+    expect(await storage.persistir(r.caminho_storage, r.conteudo, r.tipo_mime)).toBeNull();
+    expect(enviados[0]).toMatchObject({ tipo: 'PutObjectCommand', entrada: { Bucket: 'glpi', ContentType: 'video/mp4' } });
+    const lido = await storage.carregar({ caminho_storage: r.caminho_storage, conteudo: null });
+    expect(lido.equals(MP4)).toBe(true);
+    await storage.descartar(r.caminho_storage);
+    await expect(storage.carregar({ caminho_storage: r.caminho_storage, conteudo: null })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('não deixa a chave sair do prefixo do bucket', async () => {
+    await expect(storage.persistir('s3://../fora.txt', Buffer.from('x'))).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

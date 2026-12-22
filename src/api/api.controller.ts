@@ -39,6 +39,13 @@ export class ApiController {
     return this.painel.resumo(user, periodo);
   }
 
+  /** Chamados em aberto de cada sistema (subcategorias de "Sistemas"). */
+  @Get('dashboards/sistemas')
+  @Roles('TECNICO')
+  sistemas(@CurrentUser() user: AuthUser) {
+    return this.painel.sistemas(user);
+  }
+
   @Get('relatorios/tma')
   @Roles('GESTOR')
   tma(@CurrentUser() user: AuthUser, @Query('de') de?: string, @Query('ate') ate?: string) {

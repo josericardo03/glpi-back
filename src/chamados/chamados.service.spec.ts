@@ -3,6 +3,7 @@ const EVENTOS_FALSOS = new Proxy({}, { get: () => vi.fn() });
 
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth.types.js';
+import { StorageService } from '../storage/storage.service.js';
 import { ChamadosService } from './chamados.service.js';
 
 const criador: AuthUser = {
@@ -161,5 +162,58 @@ describe('ChamadosService: ciclo de vida e concorrência', () => {
       ConflictException,
     );
     expect(tx.historico_status_chamados.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChamadosService: vídeo só na abertura', () => {
+  const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
+  const video = { buffer: MP4, originalname: 'tela.mp4', mimetype: 'video/mp4', size: MP4.length };
+  const prisma = {
+    chamados: { findFirst: vi.fn() },
+    comentarios_chamados: { findFirst: vi.fn() },
+    $transaction: vi.fn(async () => ({ id: 1 })),
+  };
+  const persistir = vi.fn(async () => null);
+  let service: ChamadosService;
+  const abertoHa = (minutos: number) => ({ id: 10, id_cliente: 1, id_criador: 7, data_abertura: new Date(Date.now() - minutos * 60_000) });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.ANEXOS_STORAGE = 's3';
+    const real = new StorageService();
+    const storage = { validar: real.validar.bind(real), persistir, descartar: vi.fn() };
+    service = new ChamadosService(prisma as never, {} as never, {} as never, storage as never, EVENTOS_FALSOS as never);
+  });
+  afterEach(() => {
+    delete process.env.ANEXOS_STORAGE;
+  });
+
+  it('quem abriu o chamado envia vídeo na primeira hora', async () => {
+    prisma.chamados.findFirst.mockResolvedValue(abertoHa(5));
+    await service.anexar(criador, 10, video);
+    expect(persistir).toHaveBeenCalledOnce();
+  });
+
+  it('depois de uma hora o vídeo é recusado', async () => {
+    prisma.chamados.findFirst.mockResolvedValue(abertoHa(61));
+    await expect(service.anexar(criador, 10, video)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(persistir).not.toHaveBeenCalled();
+  });
+
+  it('o técnico não envia vídeo, nem em chamado recém-aberto', async () => {
+    prisma.chamados.findFirst.mockResolvedValue(abertoHa(1));
+    await expect(service.anexar(tecnico, 10, video)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('vídeo dentro de comentário é recusado', async () => {
+    prisma.chamados.findFirst.mockResolvedValue(abertoHa(1));
+    prisma.comentarios_chamados.findFirst.mockResolvedValue({ id: 3, tipo_visibilidade: 'PUBLICO' });
+    await expect(service.anexar(criador, 10, video, 3)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('arquivos comuns seguem sem a regra da primeira hora', async () => {
+    prisma.chamados.findFirst.mockResolvedValue(abertoHa(600));
+    await service.anexar(criador, 10, { buffer: Buffer.from('ok'), originalname: 'a.txt', mimetype: 'text/plain', size: 2 });
+    expect(persistir).toHaveBeenCalledOnce();
   });
 });

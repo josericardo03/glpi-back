@@ -22,7 +22,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { Roles } from '../auth/roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ChamadosService } from './chamados.service.js';
-import type { ArquivoUpload } from '../storage/storage.service.js';
+import { LIMITE_VIDEO, type ArquivoUpload } from '../storage/storage.service.js';
 import {
   AnexoMetaDto,
   AtivoChamadoDto,
@@ -41,7 +41,7 @@ class AnexoFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>();
     const grande = exception.code === 'LIMIT_FILE_SIZE';
     res.status(grande ? 413 : 400).json({
-      message: grande ? 'Arquivo excede 20 MB' : exception.message,
+      message: grande ? 'Arquivo excede o limite (20 MB; vídeos, 200 MB)' : exception.message,
     });
   }
 }
@@ -140,7 +140,8 @@ export class ChamadosController {
   @Roles('CRIADOR')
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
-    FileInterceptor('arquivo', { limits: { fileSize: 20 * 1024 * 1024 } }),
+    // O corte do multer é o do vídeo; o StorageService aplica os 20 MB aos demais tipos.
+    FileInterceptor('arquivo', { limits: { fileSize: LIMITE_VIDEO } }),
   )
   anexar(
     @CurrentUser() user: AuthUser,

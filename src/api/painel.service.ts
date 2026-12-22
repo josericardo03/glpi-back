@@ -22,6 +22,58 @@ export class PainelService {
     private readonly listagem: ListagemService,
   ) {}
 
+  /**
+   * Cada sistema é uma subcategoria direta da categoria "Sistemas"; chamados em níveis abaixo contam no
+   * sistema de cima. O que foi aberto na própria "Sistemas" aparece como "Sem sistema informado".
+   */
+  async sistemas(user: AuthUser) {
+    return this.prisma.$queryRaw<
+      {
+        id: number;
+        nome: string | null;
+        abertos: number;
+        novos: number;
+        em_atendimento: number;
+        pendentes: number;
+        vencidos: number;
+      }[]
+    >(Prisma.sql`
+      WITH RECURSIVE raiz AS (
+        SELECT id, status FROM categorias_chamados
+        WHERE id_cliente = ${user.id_cliente} AND id_categoria_pai IS NULL AND LOWER(nome) = 'sistemas'
+      ),
+      arvore AS (
+        SELECT f.id, f.id AS sistema
+        FROM categorias_chamados f JOIN raiz r ON f.id_categoria_pai = r.id
+        WHERE f.id_cliente = ${user.id_cliente}
+        UNION
+        SELECT f.id, a.sistema
+        FROM categorias_chamados f JOIN arvore a ON f.id_categoria_pai = a.id
+        WHERE f.id_cliente = ${user.id_cliente}
+      ),
+      ramos AS (
+        SELECT id, sistema FROM arvore
+        UNION ALL
+        SELECT id, id FROM raiz
+      )
+      SELECT
+        s.id,
+        CASE WHEN s.id_categoria_pai IS NULL THEN NULL ELSE s.nome END AS nome,
+        COUNT(c.id)::int AS abertos,
+        COUNT(c.id) FILTER (WHERE c.status = 'NOVO')::int AS novos,
+        COUNT(c.id) FILTER (WHERE c.status = 'EM_ATENDIMENTO')::int AS em_atendimento,
+        COUNT(c.id) FILTER (WHERE c.status = 'PENDENTE')::int AS pendentes,
+        COUNT(c.id) FILTER (WHERE c.sla_vencido)::int AS vencidos
+      FROM ramos r
+      JOIN categorias_chamados s ON s.id_cliente = ${user.id_cliente} AND s.id = r.sistema
+      LEFT JOIN chamados c
+        ON c.id_categoria = r.id AND c.status IN ${ABERTOS} AND ${escopoChamado(user)}
+      GROUP BY s.id, s.nome, s.id_categoria_pai, s.status
+      HAVING COUNT(c.id) > 0 OR (s.status = 'ATIVO' AND s.id_categoria_pai IS NOT NULL)
+      ORDER BY abertos DESC, s.nome
+    `);
+  }
+
   async resumo(user: AuthUser, periodo?: string) {
     const dias = periodoDias(periodo);
     const hoje = hojeCuiaba();

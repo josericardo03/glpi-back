@@ -628,7 +628,7 @@ export class ChamadosService {
     file: ArquivoUpload,
     idComentario?: number,
   ) {
-    await this.obter(user, id);
+    const chamado = await this.obter(user, id);
     if (idComentario) {
       const comentario = await this.prisma.comentarios_chamados.findFirst({
         where: { id: idComentario, id_cliente: user.id_cliente, id_chamado: id },
@@ -639,7 +639,14 @@ export class ChamadosService {
       }
     }
     const salvo = this.storage.validar(user.id_cliente, id, file);
-    const conteudoNoBanco = await this.storage.persistir(salvo.caminho_storage, salvo.conteudo);
+    if (salvo.video) {
+      // Vídeo só entra na abertura: quem abriu o chamado, na primeira hora e fora dos comentários.
+      const naAbertura = Date.now() - chamado.data_abertura.getTime() <= 60 * 60 * 1000;
+      if (chamado.id_criador !== user.id || !naAbertura || idComentario) {
+        throw new ForbiddenException('Vídeos só podem ser enviados na abertura do chamado, por quem o abriu');
+      }
+    }
+    const conteudoNoBanco = await this.storage.persistir(salvo.caminho_storage, salvo.conteudo, salvo.tipo_mime);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const anexo = await tx.anexos_chamados.create({
